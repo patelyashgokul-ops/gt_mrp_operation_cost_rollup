@@ -40,6 +40,10 @@ class Calculation:
         self.plan = {p.workorder_id.id: p for p in roll.operation_ids}
         self.materials = {m.move_id.id: m for m in roll.material_ids}
         self.direct = defaultdict(float)
+        self.material_gaps = set()
+        self.material_estimates = set()
+        self.posted = set()
+        self.verified = 0
         self.estimated = 0
         self.running = 0
 
@@ -174,6 +178,7 @@ class Calculation:
             rate=wo.costs_hour or wo.workcenter_id.costs_hour,
             notes="Native minutes and hourly rate for comparison",
         )
+        estimated_before = self.estimated
         conversion = 0
         if not profile or wo.workcenter_id.company_id != self.roll.company_id:
             self.gap(row, "Missing company profile")
@@ -262,6 +267,14 @@ class Calculation:
                     machine_cost=machine, labour_cost=labour, overhead_cost=overhead
                 )
         direct = self.direct[wo.id]
+        if not row.get("issue"):
+            self.verified += conversion - (self.estimated - estimated_before)
+        if wo.id in self.material_gaps:
+            row["issue"] = " / ".join(
+                filter(None, [row.get("issue"), "Unresolved direct material"])
+            )
+        if wo.id in self.material_estimates:
+            row["estimated"] = True
         self.running += conversion + direct
         row.update(
             conversion=conversion,
@@ -276,6 +289,11 @@ class Calculation:
         return "value" in move._fields and (move.is_in or move.is_out)
 
     def movement(self, move, base, raw, sign):
+        if move.id in self.posted:
+            raise ValidationError(
+                "A stock movement has multiple manufacturing allocations."
+            )
+        self.posted.add(move.id)
         product = move.product_id
         if product.company_id and product.company_id != self.roll.company_id:
             raise ValidationError("Foreign product on movement.")
@@ -319,6 +337,8 @@ class Calculation:
                 return 0
             return qty
         plan = self.materials.get(base.id)
+        if plan and plan.product_id != product:
+            row["payload"]["substituted_product"] = plan.product_id.id
         row.update(planned=plan.quantity if plan else base.product_uom_qty)
         row["payload"].update(
             planned_unit_cost=plan.unit_cost if plan and not plan.issue else None,
@@ -342,14 +362,19 @@ class Calculation:
                 self.gap(
                     row, "Ambiguous valuation direction, quantity or currency", True
                 )
+                if wo:
+                    self.material_gaps.add(wo.id)
                 return 0
             amount = self.money(-move.value)
+            self.verified += amount
             row.update(
                 origin="Historical move valuation",
                 rate=amount / qty,
                 notes="Negated signed move total once",
             )
         elif self.policy.reference and product.standard_price > 0:
+            if wo:
+                self.material_estimates.add(wo.id)
             amount = self.money(product.standard_price * qty)
             self.estimated += amount
             row.update(
@@ -359,6 +384,8 @@ class Calculation:
                 notes="Company price at calculation time",
             )
         else:
+            if wo:
+                self.material_gaps.add(wo.id)
             row.update(origin="Missing")
             self.gap(row, "Missing material valuation")
             return 0
@@ -399,6 +426,7 @@ class Calculation:
                 "Original currency differs from manufacturing company."
             )
         fee = self.money(self.policy.batch_fee)
+        self.verified += fee
         if self.policy:
             self.line(
                 "policy",
@@ -502,9 +530,7 @@ class Calculation:
         return dict(
             known_cost=total,
             estimated_cost=self.money(self.estimated),
-            verified_cost=self.money(total - self.estimated)
-            if not self.problems
-            else 0,
+            verified_cost=self.money(self.verified),
             actual_material=self.money(material),
             actual_batch=fee,
             actual_conversion=self.money(sum(r["conversion"] for r in ops)),

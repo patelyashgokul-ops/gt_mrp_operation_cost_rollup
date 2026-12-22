@@ -1,171 +1,254 @@
 <odoo>
-<record id="rollup_actual" model="ir.ui.view">
-<field name="name">gt.mrp.cost.rollup.actual</field>
-<field name="model">gt.mrp.cost.rollup</field>
-<field name="inherit_id" ref="rollup_form"/>
-<field name="arch" type="xml">
-<header position="inside">
-<button name="action_calculate_actual" type="object" class="oe_highlight" string="Calculate Actual Cost" invisible="calculated_at"/>
-<button name="action_calculate_actual" type="object" class="oe_highlight" string="Recalculate Actual Cost" invisible="not calculated_at"/>
-</header>
-<notebook position="before">
-<group><field name="production_state"/>
-<field name="quality"/>
-<field name="calculated_at"/>
-<field name="calculated_by"/>
-<field name="freshness"/></group>
-<group string="Original batch · combined calculation" invisible="not calculated_at">
-<group><field name="actual_material"/>
-<field name="actual_machine"/>
-<field name="actual_labour"/>
-<field name="actual_native"/>
-<field name="actual_overhead"/>
-<field name="actual_conversion"/>
-<field name="actual_batch"/></group>
-<group><field name="known_cost"/>
-<field name="has_estimates"/>
-<field name="estimated_cost"/>
-<field name="completed"/>
-<field name="unresolved"/>
-<field name="verified_cost" invisible="unresolved"/>
-<field name="actual_unit" string="Unit cost (management estimate if flagged)" invisible="not has_unit"/>
-<field name="planned_overhead" string="Included in original operations"/></group>
-</group>
-</notebook>
-<xpath expr="//notebook/page[1]" position="before">
-<page string="Operations · display sequence" invisible="not actual_operation_ids">
-<field name="actual_operation_ids" readonly="1"><list create="0" edit="0" delete="0">
-<field name="production_id"/>
-<field name="workorder_id"/>
-<field name="workcenter_id"/>
-<field name="origin"/>
-<field name="planned"/>
-<field name="minutes"/>
-<field name="machine_hours"/>
-<field name="person_hours"/>
-<field name="machine_cost"/>
-<field name="labour_cost"/>
-<field name="overhead_cost"/>
-<field name="native_cost"/>
-<field name="conversion"/>
-<field name="direct"/>
-<field name="total"/>
-<field name="cumulative"/>
-<field name="estimated"/>
-<field name="issue"/>
-</list></field></page>
-<page string="Material Costs" invisible="not actual_material_ids">
-<field name="actual_material_ids" readonly="1"><list create="0" edit="0" delete="0">
-<field name="production_id"/>
-<field name="product_id"/>
-<field name="move_id"/>
-<field name="workorder_id"/>
-<field name="planned"/>
-<field name="quantity"/>
-<field name="unit"/>
-<field name="rate"/>
-<field name="amount"/>
-<field name="origin"/>
-<field name="issue"/>
-</list></field></page>
-<page string="Overheads" invisible="not actual_overhead_ids">
-<field name="actual_overhead_ids" readonly="1"><list create="0" edit="0" delete="0">
-<field name="production_id"/>
-<field name="workorder_id"/>
-<field name="origin"/>
-<field name="basis"/>
-<field name="rate"/>
-<field name="quantity"/>
-<field name="amount"/>
-<field name="estimated"/>
-<field name="issue"/>
-</list></field></page>
-<page string="Production &amp; Backorders" invisible="not calculated_at">
-<group><field name="quantity"/>
-<field name="completed"/>
-<field name="remaining"/>
-<field name="uom_id"/>
-<field name="wip"/>
-<field name="quality"/>
-<field name="known_cost"/></group>
-<field name="actual_order_ids" readonly="1"><list><field name="production_id"/>
-<field name="origin"/>
-<field name="quantity"/>
-<field name="unit"/>
-<field name="output"/>
-<field name="material_cost"/>
-<field name="conversion"/>
-<field name="batch_cost"/>
-<field name="total"/>
-<field name="notes"/>
-<field name="issue"/></list></field></page>
-<page string="Cost Sources" invisible="not actual_ids">
-<field name="actual_ids" readonly="1"><list create="0" edit="0" delete="0">
-<field name="production_id"/>
-<field name="component"/>
-<field name="identity"/>
-<field name="source_date"/>
-<field name="workorder_id"/>
-<field name="origin"/>
-<field name="quantity"/>
-<field name="unit"/>
-<field name="rate"/>
-<field name="rate_id"/>
-<field name="rate_date"/>
-<field name="estimated"/>
-<field name="notes"/>
-<field name="issue"/>
-</list></field></page>
-<page string="Data Quality" invisible="not calculated_at"><group><field name="warnings"/>
-<field name="has_estimates"/>
-<field name="freshness"/>
-<field name="inputs_hash"/></group></page>
-</xpath></field></record>
-<record id="labour_form" model="ir.ui.view"><field name="name">gt.mrp.cost.labour.entry.form</field><field name="model">gt.mrp.cost.labour.entry</field><field name="arch" type="xml">
-<form delete="0" duplicate="0"><sheet><group><field name="workorder_id"/>
-<field name="production_id"/>
-<field name="company_id"/>
-<field name="operator"/>
-<field name="start"/>
-<field name="finish"/>
-<field name="hours"/>
-<field name="evidence"/>
-<field name="voided"/><button type="object" name="action_void" string="Void entry" groups="gt_mrp_operation_cost_rollup.group_manager" invisible="voided or not id"/></group></sheet></form></field></record>
-<record id="labour_list" model="ir.ui.view"><field name="name">gt.mrp.cost.labour.entry.list</field><field name="model">gt.mrp.cost.labour.entry</field><field name="arch" type="xml">
-<list delete="0"><field name="workorder_id"/>
-<field name="production_id"/>
-<field name="company_id"/>
-<field name="operator"/>
-<field name="start"/>
-<field name="finish"/>
-<field name="hours"/>
-<field name="evidence"/>
-<field name="voided"/>
-<field name="create_uid"/>
-<field name="create_date"/></list></field></record>
-<record id="labour_action" model="ir.actions.act_window"><field name="name">Supplemental Labour</field><field name="res_model">gt.mrp.cost.labour.entry</field><field name="view_mode">list,form</field></record>
-<menuitem id="labour_menu" parent="menu_control" action="labour_action"/>
-<record id="policy_form" model="ir.ui.view"><field name="name">gt.mrp.cost.policy.form</field><field name="model">gt.mrp.cost.policy</field><field name="arch" type="xml">
-<form delete="0" duplicate="0"><sheet><group><field name="rollup_id"/>
-<field name="company_id"/>
-<field name="batch_fee"/>
-<field name="reference"/>
-<field name="crew"/>
-<field name="performance"/>
-<field name="multiple"/>
-<field name="reason"/></group></sheet></form></field></record>
-<record id="policy_list" model="ir.ui.view"><field name="name">gt.mrp.cost.policy.list</field><field name="model">gt.mrp.cost.policy</field><field name="arch" type="xml">
-<list delete="0"><field name="rollup_id"/>
-<field name="company_id"/>
-<field name="batch_fee"/>
-<field name="reference"/>
-<field name="crew"/>
-<field name="performance"/>
-<field name="multiple"/>
-<field name="reason"/>
-<field name="create_uid"/>
-<field name="create_date"/></list></field></record>
-<record id="policy_action" model="ir.actions.act_window"><field name="name">Batch Policies</field><field name="res_model">gt.mrp.cost.policy</field><field name="view_mode">list,form</field></record>
-<menuitem id="policy_menu" parent="menu_control" action="policy_action"/>
+  <record id="rollup_actual" model="ir.ui.view">
+    <field name="name">gt.mrp.cost.rollup.actual</field>
+    <field name="model">gt.mrp.cost.rollup</field>
+    <field name="inherit_id" ref="rollup_form"/>
+    <field name="arch" type="xml">
+      <header position="inside">
+        <button name="action_calculate_actual" type="object" class="oe_highlight" string="Calculate Actual Cost" invisible="calculated_at"/>
+        <button name="action_calculate_actual" type="object" class="oe_highlight" string="Recalculate Actual Cost" invisible="not calculated_at"/>
+      </header>
+      <notebook position="before">
+        <group>
+          <field name="production_state"/>
+          <field name="quality" string="Calculation quality"/>
+          <field name="calculated_at"/>
+          <field name="calculated_by"/>
+          <field name="freshness"/>
+        </group>
+        <group string="Original batch · combined calculation" invisible="not calculated_at">
+          <group>
+            <field name="actual_material" widget="monetary"/>
+            <field name="actual_machine" widget="monetary"/>
+            <field name="actual_labour" widget="monetary"/>
+            <field name="actual_native" widget="monetary"/>
+            <field name="actual_overhead" widget="monetary"/>
+            <field name="actual_conversion" widget="monetary" string="Conversion incl. operation overhead"/>
+            <field name="actual_batch" widget="monetary" string="Batch overhead"/>
+          </group>
+          <group>
+            <field name="known_cost" widget="monetary" string="Known manufacturing subtotal"/>
+            <field name="has_estimates"/>
+            <field name="estimated_cost" widget="monetary" string="Estimated components"/>
+            <field name="completed"/>
+            <field name="unresolved"/>
+            <field name="verified_cost" widget="monetary" string="Verified components"/>
+            <field name="actual_unit" string="Completed unit cost (see quality)" invisible="not has_unit" widget="monetary"/>
+            <field name="planned_overhead" string="Original operation overhead" widget="monetary"/>
+          </group>
+        </group>
+      </notebook>
+      <xpath expr="//notebook/page[1]" position="before">
+        <page string="Operations · display sequence" invisible="not actual_operation_ids">
+          <field name="actual_operation_ids" readonly="1">
+            <list create="0" edit="0" delete="0">
+              <field name="currency_id" column_invisible="True"/>
+              <field name="production_id"/>
+              <field name="workorder_id"/>
+              <field name="workcenter_id"/>
+              <field name="origin"/>
+              <field name="planned" string="Planned minutes"/>
+              <field name="minutes"/>
+              <field name="machine_hours"/>
+              <field name="person_hours"/>
+              <field name="machine_cost" widget="monetary"/>
+              <field name="labour_cost" widget="monetary"/>
+              <field name="overhead_cost" widget="monetary"/>
+              <field name="native_cost" widget="monetary" string="Native comparison"/>
+              <field name="conversion" widget="monetary"/>
+              <field name="direct" widget="monetary"/>
+              <field name="total" widget="monetary"/>
+              <field name="cumulative" widget="monetary"/>
+              <field name="estimated"/>
+              <field name="issue"/>
+            </list>
+          </field>
+        </page>
+        <page string="Material Costs" invisible="not actual_material_ids">
+          <field name="actual_material_ids" readonly="1">
+            <list create="0" edit="0" delete="0">
+              <field name="currency_id" column_invisible="True"/>
+              <field name="production_id"/>
+              <field name="product_id"/>
+              <field name="move_id"/>
+              <field name="workorder_id"/>
+              <field name="planned"/>
+              <field name="quantity"/>
+              <field name="unit"/>
+              <field name="rate" invisible="origin == 'Missing' or origin == 'Done movement'"/>
+              <field name="amount" widget="monetary" invisible="origin == 'Missing' or origin == 'Done movement'"/>
+              <field name="origin"/>
+              <field name="issue"/>
+            </list>
+          </field>
+        </page>
+        <page string="Overheads" invisible="not actual_overhead_ids">
+          <field name="actual_overhead_ids" readonly="1">
+            <list create="0" edit="0" delete="0">
+              <field name="currency_id" column_invisible="True"/>
+              <field name="production_id"/>
+              <field name="workorder_id"/>
+              <field name="origin"/>
+              <field name="basis"/>
+              <field name="rate"/>
+              <field name="quantity"/>
+              <field name="amount" widget="monetary"/>
+              <field name="estimated"/>
+              <field name="issue"/>
+            </list>
+          </field>
+        </page>
+        <page string="Production &amp; Backorders" invisible="not calculated_at">
+          <group>
+            <field name="quantity"/>
+            <field name="completed"/>
+            <field name="remaining"/>
+            <field name="uom_id"/>
+            <field name="wip"/>
+            <field name="quality" string="Calculation quality"/>
+            <field name="known_cost" widget="monetary" string="Known manufacturing subtotal"/>
+          </group>
+          <field name="actual_order_ids" readonly="1">
+            <list>
+              <field name="currency_id" column_invisible="True"/>
+              <field name="production_id"/>
+              <field name="origin"/>
+              <field name="quantity"/>
+              <field name="unit"/>
+              <field name="output" string="Output in original unit"/>
+              <field name="material_cost" widget="monetary"/>
+              <field name="conversion" widget="monetary"/>
+              <field name="batch_cost" widget="monetary"/>
+              <field name="total" widget="monetary"/>
+              <field name="notes"/>
+              <field name="issue"/>
+            </list>
+          </field>
+        </page>
+        <page string="Cost Sources" invisible="not actual_ids">
+          <field name="actual_ids" readonly="1">
+            <list create="0" edit="0" delete="0">
+              <field name="production_id"/>
+              <field name="component"/>
+              <field name="identity"/>
+              <field name="source_date"/>
+              <field name="workorder_id"/>
+              <field name="origin"/>
+              <field name="quantity"/>
+              <field name="unit"/>
+              <field name="rate"/>
+              <field name="rate_id"/>
+              <field name="rate_date"/>
+              <field name="estimated"/>
+              <field name="notes"/>
+              <field name="issue"/>
+              <field name="payload" optional="hide"/>
+              <field name="fingerprint" optional="hide"/>
+            </list>
+          </field>
+        </page>
+        <page string="Data Quality" invisible="not calculated_at">
+          <group>
+            <field name="warnings"/>
+            <field name="has_estimates"/>
+            <field name="freshness"/>
+            <field name="inputs_hash"/>
+          </group>
+        </page>
+      </xpath>
+    </field>
+  </record>
+  <record id="labour_form" model="ir.ui.view">
+    <field name="name">gt.mrp.cost.labour.entry.form</field>
+    <field name="model">gt.mrp.cost.labour.entry</field>
+    <field name="arch" type="xml">
+      <form delete="0" duplicate="0">
+        <sheet>
+          <group>
+            <field name="workorder_id"/>
+            <field name="production_id"/>
+            <field name="company_id"/>
+            <field name="operator"/>
+            <field name="start"/>
+            <field name="finish"/>
+            <field name="hours"/>
+            <field name="evidence"/>
+            <field name="voided"/>
+            <button type="object" name="action_void" string="Void entry" groups="gt_mrp_operation_cost_rollup.group_manager" invisible="voided or not id"/>
+          </group>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="labour_list" model="ir.ui.view">
+    <field name="name">gt.mrp.cost.labour.entry.list</field>
+    <field name="model">gt.mrp.cost.labour.entry</field>
+    <field name="arch" type="xml">
+      <list delete="0">
+        <field name="workorder_id"/>
+        <field name="production_id"/>
+        <field name="company_id"/>
+        <field name="operator"/>
+        <field name="start"/>
+        <field name="finish"/>
+        <field name="hours"/>
+        <field name="evidence"/>
+        <field name="voided"/>
+        <field name="create_uid"/>
+        <field name="create_date"/>
+      </list>
+    </field>
+  </record>
+  <record id="labour_action" model="ir.actions.act_window">
+    <field name="name">Supplemental Labour</field>
+    <field name="res_model">gt.mrp.cost.labour.entry</field>
+    <field name="view_mode">list,form</field>
+  </record>
+  <menuitem id="labour_menu" parent="menu_control" action="labour_action"/>
+  <record id="policy_form" model="ir.ui.view">
+    <field name="name">gt.mrp.cost.policy.form</field>
+    <field name="model">gt.mrp.cost.policy</field>
+    <field name="arch" type="xml">
+      <form delete="0" duplicate="0">
+        <sheet>
+          <group>
+            <field name="rollup_id"/>
+            <field name="company_id"/>
+            <field name="currency_id" invisible="True"/>
+            <field name="batch_fee"/>
+            <field name="reference"/>
+            <field name="crew"/>
+            <field name="performance"/>
+            <field name="multiple"/>
+            <field name="reason"/>
+          </group>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="policy_list" model="ir.ui.view">
+    <field name="name">gt.mrp.cost.policy.list</field>
+    <field name="model">gt.mrp.cost.policy</field>
+    <field name="arch" type="xml">
+      <list delete="0">
+        <field name="rollup_id"/>
+        <field name="company_id"/>
+        <field name="currency_id" invisible="True"/>
+        <field name="batch_fee"/>
+        <field name="reference"/>
+        <field name="crew"/>
+        <field name="performance"/>
+        <field name="multiple"/>
+        <field name="reason"/>
+        <field name="create_uid"/>
+        <field name="create_date"/>
+      </list>
+    </field>
+  </record>
+  <record id="policy_action" model="ir.actions.act_window">
+    <field name="name">Batch Policies</field>
+    <field name="res_model">gt.mrp.cost.policy</field>
+    <field name="view_mode">list,form</field>
+  </record>
+  <menuitem id="policy_menu" parent="menu_control" action="policy_action"/>
 </odoo>
-

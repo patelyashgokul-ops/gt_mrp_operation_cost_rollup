@@ -360,3 +360,38 @@ class TestActual(CostCase):
         )
         self.assertFalse(r.actual_material_ids.workorder_id)
         self.assertEqual(r.actual_material_ids.product_id.id, substitute.id)
+
+    def test_source_guards(self):
+        mo, r = self.start(reference=True)
+        self.finish(mo)
+        r.action_calculate_actual()
+        self.assertEqual(
+            r.verified_cost, 500 if "value" in mo.move_raw_ids._fields else 0
+        )
+        self.assertEqual(len(r.actual_material_ids), 1)
+        engine = Calculation(r, mo.with_user(self.analyst))
+        engine.run()
+        for move, raw in [(mo.move_raw_ids, True), (mo.move_finished_ids, False)]:
+            with self.assertRaises(ValidationError):
+                engine.movement(move, move, raw, 1)
+        for row in (r.actual_ids, r):
+            with self.assertRaises(AccessError):
+                row.with_user(self.manager).with_context(import_file=True).write(
+                    {"amount": 42}
+                )
+        self.manager.sudo().write({"company_ids": [(4, self.other.id)]})
+        for row in (
+            r,
+            r.actual_ids,
+            self.env["gt.mrp.cost.policy"].search([("rollup_id", "=", r.id)]),
+        ):
+            foreign = row.with_user(self.manager).with_context(
+                allowed_company_ids=[self.other.id]
+            )
+            with self.assertRaises(AccessError):
+                foreign.read(["company_id"])
+            self.assertFalse(foreign.search([("id", "in", row.ids)]))
+        with self.assertRaises(AccessError):
+            r.with_user(self.manager).with_context(
+                allowed_company_ids=[self.other.id]
+            ).action_calculate_actual()
