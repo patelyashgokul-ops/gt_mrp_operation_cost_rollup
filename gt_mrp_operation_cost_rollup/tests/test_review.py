@@ -1,12 +1,14 @@
 import logging
-from time import perf_counter
 from datetime import timedelta
+from time import perf_counter
 from unittest.mock import patch
+
 from odoo.exceptions import AccessError, ValidationError
-from .common import CostCase
-from . import test_actual as fixtures
+
 from ..models.engine import Calculation
 from ..models.variance import hits, percent
+from . import test_actual as fixtures
+from .common import CostCase
 
 T = fixtures.T
 
@@ -25,7 +27,7 @@ class TestReview(CostCase):
         self.profiles[1].active = False
         self.profiles.flush_recordset(["active"])
         profile = self.profiles.create(
-            dict(name="Detail", workcenter_id=self.centers[1].id, method="detail")
+            {"name": "Detail", "workcenter_id": self.centers[1].id, "method": "detail"}
         )
         self.rate(profile_id=profile.id, labour=0, fixed=0).action_approve()
         self.bom.operation_ids[1].time_cycle_manual = 120
@@ -46,12 +48,12 @@ class TestReview(CostCase):
             self.env["gt.mrp.cost.decision"]
             .with_user(self.manager)
             .create(
-                dict(
-                    rollup_id=r.id,
-                    decision=action,
-                    reason=reason,
-                    exception_id=issue.id if issue else False,
-                )
+                {
+                    "rollup_id": r.id,
+                    "decision": action,
+                    "reason": reason,
+                    "exception_id": issue.id if issue else False,
+                }
             )
         )
         return wizard.action_confirm()
@@ -123,7 +125,7 @@ class TestReview(CostCase):
         )
 
     def test_security(self):
-        mo, r = self.sample()
+        _mo, r = self.sample()
         with self.assertRaises(AccessError):
             r.with_user(self.operator).action_submit()
         with self.assertRaises(AccessError):
@@ -172,7 +174,7 @@ class TestReview(CostCase):
             with self.assertRaises(AccessError):
                 obj.with_user(self.operator).search([])
         with self.assertRaises(AccessError):
-            r.write(dict(review_state="draft", approved_by=False))
+            r.write({"review_state": "draft", "approved_by": False})
         with self.assertRaises(ValidationError):
             r.action_calculate_actual()
 
@@ -191,7 +193,7 @@ class TestReview(CostCase):
             (r.comparable, r.known_cost, r.variance), (620, 870, 250), r.warnings
         )
         for name, a, b in [("Machine", 60, 30), ("Material", 50, 110)]:
-            line = r.variance_ids.filtered(lambda x: x.category == name)
+            line = r.variance_ids.filtered(lambda x, name=name: x.category == name)
             self.assertEqual(
                 (line.base_delta, line.rate_delta, line.difference), (a, b, a + b)
             )
@@ -247,7 +249,9 @@ class TestReview(CostCase):
                         "local", "Signed local charges", order
                     )
                     self.assertFalse(r.effective)
-                    self.assertEqual(r.log_ids[0].evidence["total"], 640)
+                    self.assertEqual(
+                        r.log_ids.filtered("local_production_id").evidence["total"], 640
+                    )
                 with self.assertRaises(ValidationError):
                     r.action_submit()
         self.assertEqual(
@@ -261,10 +265,10 @@ class TestReview(CostCase):
             self.assertTrue(r.effective)
 
     def test_limits(self):
-        policy = dict(
-            limits=dict(absolute=[0, 100], percent=[5, 10], operation=[2, 10]),
-            overrides={"7": [4, 20]},
-        )
+        policy = {
+            "limits": {"absolute": [0, 100], "percent": [5, 10], "operation": [2, 10]},
+            "overrides": {"7": [4, 20]},
+        }
         self.assertEqual(percent(2, 0), "N/A")
         self.assertFalse(hits(policy, 0, 1))
         self.assertFalse(hits(policy, -1, 10))
@@ -311,7 +315,7 @@ class TestReview(CostCase):
         self.person(mo.workorder_ids, "second", minutes=120)
         r.action_calculate_actual()
         for name, a, b in [("Labour", 20, 10), ("Variable overhead", 10, 6)]:
-            line = r.variance_ids.filtered(lambda x: x.category == name)
+            line = r.variance_ids.filtered(lambda x, name=name: x.category == name)
             self.assertEqual(
                 (line.base_delta, line.rate_delta, line.difference), (a, b, a + b)
             )
@@ -378,17 +382,17 @@ class TestReview(CostCase):
         r.action_calculate_actual()
         self.assertEqual(issue.status, "reopened")
         file = self.env["ir.attachment"].create(
-            dict(
-                name="Review evidence.txt",
-                raw=b"Private",
-                res_model=r._name,
-                res_id=r.id,
-                public=False,
-            )
+            {
+                "name": "Review evidence.txt",
+                "raw": b"Private",
+                "res_model": r._name,
+                "res_id": r.id,
+                "public": False,
+            }
         )
         with self.assertRaises(AccessError):
             file.with_user(self.operator).read(["raw"])
-        self.assertEqual(file.with_user(self.manager).raw, b"Private")
+        self.assertEqual(bytes(file.with_user(self.manager).raw), b"Private")
         limit.absolute = False
         r.action_check()
         self.assertTrue(r.stale)
@@ -431,3 +435,74 @@ class TestReview(CostCase):
         r.action_calculate_actual()
         self.assertTrue(r.reconciled)
         self.assertEqual(r.variance, 0)
+
+    def test_identity_changes(self):
+        # Feed the comparison stage controlled changes to the Phase 2 source set.
+        _mo, r = self.sample()
+        if not r.has_unit:
+            self.skipTest("Requires valuation")
+        engine = Calculation(r, r._chain())
+        values = engine.run()
+        op = next(x for x in engine.rows if x["component"] == "operation")
+        op["plan_id"] = False
+        op["payload"]["operation"] = False
+        mat = next(x for x in engine.rows if x["component"] == "material")
+        mat["product_id"] = self.output.id
+        mat["payload"]["original_move"] = -1
+        c, _ = r._analyse(engine, values)
+        diffs = {x["category"]: x["difference"] for x in c.lines}
+        self.assertEqual(diffs["Unplanned operation"], 80)
+        self.assertEqual(diffs["Removed operation"], -80)
+        self.assertEqual(diffs["Unplanned material"], 500)
+        self.assertEqual(diffs["Unused material"], -500)
+        self.assertEqual(c.result["variance"], 60)
+        op["plan_id"] = r.operation_ids[1].id
+        c, _ = r._analyse(engine, values)
+        self.assertFalse(c.result["reconciled"])
+        self.assertIn("Ambiguous operation", [x["category"] for x in c.issues.values()])
+
+    def test_missing_split(self):
+        self.bom.operation_ids[1:].unlink()
+        model = type(self.env["mrp.production"])
+        original = model._gt_operation
+
+        def old(record, wo, stamp):
+            data = original(record, wo, stamp)
+            data.pop("execution_minutes")
+            data.pop("setup_minutes")
+            return data
+
+        with patch.object(model, "_gt_operation", old):
+            mo, r = self.start(reference=True)
+        self.finish(mo)
+        self.timer(mo.workorder_ids)
+        engine = Calculation(r, r._chain())
+        values = engine.run()
+        values["completed"] = 50
+        c, _ = r._analyse(engine, values)
+        self.assertFalse(c.result["reconciled"])
+        self.assertIn("Missing setup split", [x["category"] for x in c.issues.values()])
+        self.assertEqual(r.amount, 580)
+
+    def test_rounding_uom(self):
+        self.bom.operation_ids.unlink()
+        dozen = self.env["uom.uom"].create(
+            {
+                "name": "Dozen sheets",
+                "relative_uom_id": self.raw.uom_id.id,
+                "relative_factor": 12,
+            }
+        )
+        mo, r = self.start(reference=True)
+        mo.move_raw_ids.write({"uom_id": dozen.id, "product_uom_qty": 10})
+        self.finish(mo)
+        if "value" in mo.move_raw_ids._fields:
+            mo.move_raw_ids.value = -600.01
+        r.action_calculate_actual()
+        line = r.variance_ids.filtered(lambda l: l.category == "Material")
+        self.assertEqual(line.actual_qty, 120)
+        self.assertEqual(line.base_delta, 100)
+        self.assertAlmostEqual(
+            line.rate_delta, 0.01 if "value" in mo.move_raw_ids._fields else 0
+        )
+        self.assertTrue(r.reconciled)

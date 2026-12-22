@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from math import fsum, isclose
+
 from .cost_source import digest
 
 
@@ -20,12 +21,12 @@ def hits(policy, delta, base, center=None):
         pair = limits.get(key)
         value = delta if key != "percent" else delta * 100 / base if base else None
         if pair and value is not None and value > 0 and value >= pair[0]:
-            result[key] = dict(
-                value=value,
-                warning=pair[0],
-                critical=pair[1],
-                level="critical" if value >= pair[1] else "warning",
-            )
+            result[key] = {
+                "value": value,
+                "warning": pair[0],
+                "critical": pair[1],
+                "level": "critical" if value >= pair[1] else "warning",
+            }
     return result
 
 
@@ -38,17 +39,17 @@ class Comparison:
             self.rows[row["component"]].append(row)
         self.lines = []
         self.issues = {}
-        self.result = dict(
-            comparable=0,
-            volume_effect=0,
-            variance=0,
-            unit_variance=0,
-            comparable_unit=0,
-            percentage="N/A",
-            reconciled=False,
-            assessment=policy,
-            scope="batch" if len(engine.chain) > 1 else "individual",
-        )
+        self.result = {
+            "comparable": 0,
+            "volume_effect": 0,
+            "variance": 0,
+            "unit_variance": 0,
+            "comparable_unit": 0,
+            "percentage": "N/A",
+            "reconciled": False,
+            "assessment": policy,
+            "scope": "batch" if len(engine.chain) > 1 else "individual",
+        }
         self.ratio = values["completed"] / roll.quantity if roll.quantity else 0
 
     def flag(
@@ -61,17 +62,17 @@ class Comparison:
         details=None,
         severity=None,
     ):
-        data = dict(
-            category=category,
-            name=name,
-            description=name,
-            blocking=blocking,
-            amount=expected,
-            actual=actual,
-            difference=actual - expected,
-            evidence=details or {},
-            severity=severity or ("critical" if blocking else "warning"),
-        )
+        data = {
+            "category": category,
+            "name": name,
+            "description": name,
+            "blocking": blocking,
+            "amount": expected,
+            "actual": actual,
+            "difference": actual - expected,
+            "evidence": details or {},
+            "severity": severity or ("critical" if blocking else "warning"),
+        }
         key = digest(data)
         self.issues[key] = dict(data, fingerprint=key)
 
@@ -113,25 +114,26 @@ class Comparison:
             else "Original batch"
         )
         first = rows[0] if rows else {}
-        data = dict(
-            name=label,
-            category=category,
-            amount=original,
-            comparable=base,
-            actual=actual,
-            difference=delta,
-            percentage=percent(delta, base),
-            operation_id=op.id if op else False,
-            material_id=mat.id if mat else False,
-            workcenter_id=first.get("workcenter_id")
+        data = {
+            "name": label,
+            "category": category,
+            "amount": original,
+            "comparable": base,
+            "actual": actual,
+            "difference": delta,
+            "percentage": percent(delta, base),
+            "operation_id": op.id if op else False,
+            "material_id": mat.id if mat else False,
+            "workcenter_id": first.get("workcenter_id")
             or (op.workcenter_id.id if op else False),
-            product_id=first.get("product_id") or (mat.product_id.id if mat else False),
-            sources=sources,
-            classification="Estimated"
+            "product_id": first.get("product_id")
+            or (mat.product_id.id if mat else False),
+            "sources": sources,
+            "classification": "Estimated"
             if any(x.get("estimated") for x in rows)
             else "Verified",
-            explanation=note or f"{category} · {actual:g} less {base:g}",
-        )
+            "explanation": note or f"{category} · {actual:g} less {base:g}",
+        }
         if split:
             planned, qty, rate = split
             if qty or not actual:
@@ -232,7 +234,7 @@ class Comparison:
         for x in self.rows["operation"]:
             key = x["payload"]["operation"]
             candidates = (
-                plans.filtered(lambda p: p.operation_id.id == key)
+                plans.filtered(lambda p, key=key: p.operation_id.id == key)
                 if key
                 else plans.browse()
             )
@@ -290,10 +292,10 @@ class Comparison:
                     False,
                     base,
                     actual,
-                    dict(
-                        center=center,
-                        sequences=[x["payload"]["sequence"] for x in rows],
-                    ),
+                    {
+                        "center": center,
+                        "sequences": [x["payload"]["sequence"] for x in rows],
+                    },
                 )
             if any(x["origin"] != p.method for x in rows):
                 self.add("Method change", p.amount, base, actual, rows, p)
@@ -303,7 +305,7 @@ class Comparison:
                 self.add("Native", p.amount, base, actual, rows, p)
                 continue
 
-            def summed(k):
+            def summed(k, rows=rows):
                 return sum(x[k] for x in rows)
 
             people = hours * p.operators
@@ -378,7 +380,7 @@ class Comparison:
                             kind not in self.policy["permitted"],
                             0,
                             x.get("amount", x.get("conversion")),
-                            dict(method=kind),
+                            {"method": kind},
                         )
         if not v["has_unit"] or v["wip"] or self.ratio <= 0:
             self.flag("Scope", "Completed output or source attribution unresolved")

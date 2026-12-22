@@ -1,9 +1,10 @@
 from odoo import fields, models
 from odoo.exceptions import AccessError, ValidationError
+
+from .control import PREFIX
 from .cost_profile import ANALYST, require_manager
 from .cost_rollup import Frozen
 from .cost_source import digest
-from .control import PREFIX
 from .engine import Calculation
 from .variance import Comparison
 
@@ -113,16 +114,16 @@ class Review(models.Model):
         self._insert(
             "review.log",
             [
-                dict(
-                    name=name,
-                    local_production_id=local_production_id,
-                    actor=self.env.uid,
-                    reason=reason,
-                    previous=previous or self.review_state,
-                    resulting=self.review_state,
-                    fingerprint=self.inputs_hash,
-                    evidence=dict(data, scope=self.scope, quality=self.quality),
-                )
+                {
+                    "name": name,
+                    "local_production_id": local_production_id,
+                    "actor": self.env.uid,
+                    "reason": reason,
+                    "previous": previous or self.review_state,
+                    "resulting": self.review_state,
+                    "fingerprint": self.inputs_hash,
+                    "evidence": dict(data, scope=self.scope, quality=self.quality),
+                }
             ],
         )
 
@@ -420,7 +421,27 @@ class Review(models.Model):
         if not self.effective or self.search_count([("previous_id", "=", self.id)]):
             raise ValidationError("Use the latest revision.")
         root = self.parent_id or self
-        keys = "name production_id production_key product_id bom_id quantity uom_id captured origin complete fingerprint state unit_cost materials operations issue amount planned_batch output_factor".split()
+        keys = [
+            "name",
+            "production_id",
+            "production_key",
+            "product_id",
+            "bom_id",
+            "quantity",
+            "uom_id",
+            "captured",
+            "origin",
+            "complete",
+            "fingerprint",
+            "state",
+            "unit_cost",
+            "materials",
+            "operations",
+            "issue",
+            "amount",
+            "planned_batch",
+            "output_factor",
+        ]
         data = {
             k: root[k].id if root._fields[k].type == "many2one" else root[k]
             for k in keys
@@ -441,28 +462,28 @@ class Review(models.Model):
                 )
         self._event("Revision authorized", reason, new_revision=new.id)
         new.with_env(self.env)._event("Revision created", reason, prior=self.id)
-        return dict(
-            type="ir.actions.act_window",
-            name="Cost revision",
-            res_model=self._name,
-            res_id=new.id,
-            views=[(False, "form")],
-        )
+        return {
+            "type": "ir.actions.act_window",
+            "name": "Cost revision",
+            "res_model": self._name,
+            "res_id": new.id,
+            "views": [(False, "form")],
+        }
 
     def _dialog(self, action, issue=None):
         self._authorise()
-        return dict(
-            type="ir.actions.act_window",
-            name="Document decision",
-            res_model=PREFIX + "decision",
-            views=[(False, "form")],
-            target="new",
-            context=dict(
-                default_rollup_id=self.id,
-                default_decision=action,
-                default_exception_id=issue.id if issue else False,
-            ),
-        )
+        return {
+            "type": "ir.actions.act_window",
+            "name": "Document decision",
+            "res_model": PREFIX + "decision",
+            "views": [(False, "form")],
+            "target": "new",
+            "context": {
+                "default_rollup_id": self.id,
+                "default_decision": action,
+                "default_exception_id": issue.id if issue else False,
+            },
+        }
 
     def action_submit(self):
         return self._decide("submit")
@@ -481,10 +502,10 @@ class Review(models.Model):
 
     def action_history(self):
         self._authorise(False)
-        return dict(
-            type="ir.actions.act_window",
-            name="Revisions",
-            res_model=self._name,
-            views=[(False, "list"), (False, "form")],
-            domain=[("production_key", "=", self.production_key)],
-        )
+        return {
+            "type": "ir.actions.act_window",
+            "name": "Revisions",
+            "res_model": self._name,
+            "views": [(False, "list"), (False, "form")],
+            "domain": [("production_key", "=", self.production_key)],
+        }

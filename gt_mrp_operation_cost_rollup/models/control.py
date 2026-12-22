@@ -1,6 +1,8 @@
 from math import isfinite
+
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
+
 from .cost_profile import ANALYST, require_manager
 
 PREFIX = "gt.mrp.cost."
@@ -77,21 +79,21 @@ class Threshold(models.Model):
         return super().write(vals)
 
     def _snapshot(self, profiles):
-        return dict(
-            limits={
+        return {
+            "limits": {
                 k: [self[k + "_warning"], self[k + "_critical"]]
                 for k in LIMITS
                 if self[k]
             },
-            overrides={
+            "overrides": {
                 str(i): [p.warning_limit, p.critical_limit]
                 for i, p in profiles.items()
                 if p.override_operation
             },
-            permitted=[
+            "permitted": [
                 k for k in ("reference", "crew", "native") if self["allow_" + k]
             ],
-        )
+        }
 
 
 class Detail(models.AbstractModel):
