@@ -1,6 +1,8 @@
 import json
+
 from odoo import fields, models
 from odoo.exceptions import AccessError, ValidationError
+
 from .cost_profile import ANALYST
 from .cost_rollup import Frozen
 from .cost_source import digest
@@ -167,13 +169,13 @@ class Actual(models.Model):
                 else "Snapshot at calculation time",
             )
             roll.sudo()._replace_actual(engine.rows, values)
-        return dict(
-            type="ir.actions.act_window",
-            res_model=self._name,
-            res_id=self.id,
-            views=[(False, "form")],
-            name="Manufacturing cost",
-        )
+        return {
+            "type": "ir.actions.act_window",
+            "res_model": self._name,
+            "res_id": self.id,
+            "views": [(False, "form")],
+            "name": "Manufacturing cost",
+        }
 
     def _replace_actual(self, rows, values):
         if not self.env.su:

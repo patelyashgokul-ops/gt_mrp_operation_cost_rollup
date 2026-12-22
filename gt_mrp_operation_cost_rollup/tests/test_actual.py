@@ -1,8 +1,10 @@
-from datetime import datetime, timedelta
 import logging
+from datetime import datetime, timedelta
 from time import perf_counter
 from unittest.mock import patch
-from odoo.exceptions import AccessError, ValidationError, UserError
+
+from odoo.exceptions import AccessError, UserError, ValidationError
+
 from ..models.engine import Calculation
 from .common import CostCase
 
@@ -40,13 +42,13 @@ class TestActual(CostCase):
             self.env["gt.mrp.cost.labour.entry"]
             .with_user(self.analyst)
             .create(
-                dict(
-                    workorder_id=wo.id,
-                    operator=name,
-                    start=start,
-                    finish=start + timedelta(minutes=minutes),
-                    evidence="Signed timesheet",
-                )
+                {
+                    "workorder_id": wo.id,
+                    "operator": name,
+                    "start": start,
+                    "finish": start + timedelta(minutes=minutes),
+                    "evidence": "Signed timesheet",
+                }
             )
         )
 
@@ -247,9 +249,9 @@ class TestActual(CostCase):
         for model in ("actual", "policy", "labour.entry"):
             obj = self.env["gt.mrp.cost." + model].with_user(self.operator)
             for call in (
-                lambda: obj.search([]),
-                lambda: obj.search_read([]),
-                lambda: obj._read_group([], [], ["__count"]),
+                lambda obj=obj: obj.search([]),
+                lambda obj=obj: obj.search_read([]),
+                lambda obj=obj: obj._read_group([], [], ["__count"]),
             ):
                 with self.assertRaises(AccessError):
                     call()
@@ -293,18 +295,20 @@ class TestActual(CostCase):
     def test_material_assignment(self):
         self.bom.bom_line_ids.operation_id = self.bom.operation_ids[0]
         dozen = self.env["uom.uom"].create(
-            dict(
-                name="Dozen sheets",
-                relative_uom_id=self.raw.uom_id.id,
-                relative_factor=12,
-            )
+            {
+                "name": "Dozen sheets",
+                "relative_uom_id": self.raw.uom_id.id,
+                "relative_factor": 12,
+            }
         )
         mo, r = self.start(reference=True)
         move = mo.move_raw_ids
         move.write(
-            dict(
-                uom_id=dozen.id, product_uom_qty=10, workorder_id=mo.workorder_ids[0].id
-            )
+            {
+                "uom_id": dozen.id,
+                "product_uom_qty": 10,
+                "workorder_id": mo.workorder_ids[0].id,
+            }
         )
         self.finish(mo)
         r.action_calculate_actual()
@@ -319,9 +323,9 @@ class TestActual(CostCase):
         self.assertEqual(r.known_cost, 600)
 
     def test_byproduct(self):
-        product = self.env["product.product"].create(dict(name="Residue"))
+        product = self.env["product.product"].create({"name": "Residue"})
         self.env["mrp.bom.byproduct"].create(
-            dict(bom_id=self.bom.id, product_id=product.id, product_qty=10)
+            {"bom_id": self.bom.id, "product_id": product.id, "product_qty": 10}
         )
         mo, r = self.start(reference=True)
         self.finish(mo)
@@ -334,20 +338,20 @@ class TestActual(CostCase):
         self.bom.operation_ids.unlink()
         mo, r = self.start(reference=True)
         substitute = self.env["product.product"].create(
-            dict(name="Substitute", standard_price=4)
+            {"name": "Substitute", "standard_price": 4}
         )
         move = mo.move_raw_ids
-        move.write(dict(product_id=substitute.id))
+        move.write({"product_id": substitute.id})
         self.finish(mo)
         reversal = self.env["stock.move"].create(
-            dict(
-                product_id=substitute.id,
-                product_uom_qty=10,
-                location_id=move.location_dest_id.id,
-                location_dest_id=move.location_id.id,
-                origin_returned_move_id=move.id,
-                uom_id=move.uom_id.id,
-            )
+            {
+                "product_id": substitute.id,
+                "product_uom_qty": 10,
+                "location_id": move.location_dest_id.id,
+                "location_dest_id": move.location_id.id,
+                "origin_returned_move_id": move.id,
+                "uom_id": move.uom_id.id,
+            }
         )
         reversal._action_confirm(merge=False)
         reversal.quantity = 10
@@ -395,3 +399,21 @@ class TestActual(CostCase):
             r.with_user(self.manager).with_context(
                 allowed_company_ids=[self.other.id]
             ).action_calculate_actual()
+
+    def test_display_ties_and_rounding(self):
+        self.bom.operation_ids.write({"sequence": 10})
+        self.rate(machine=1.005, labour=0, overhead=1.005, fixed=0).action_approve()
+        mo, r = self.start()
+        for wo in mo.workorder_ids:
+            self.timer(wo)
+        r.action_calculate_actual()
+        lines = r.actual_operation_ids
+        self.assertEqual(lines.mapped("workorder_id").ids, sorted(mo.workorder_ids.ids))
+        # The hours overlap across three different centers, with no dependency inferred.
+        self.assertEqual(sum(lines.mapped("machine_hours")), 3)
+        self.assertEqual(
+            (r.actual_machine, r.actual_overhead, r.actual_conversion),
+            (1.01, 1.01, 202.02),
+        )
+        self.assertEqual(lines[-1].cumulative, 202.02)
+        self.assertEqual(r.known_cost, 202.02)

@@ -1,6 +1,8 @@
 from math import isfinite
+
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+
 from .cost_profile import require_manager
 
 

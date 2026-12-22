@@ -3,6 +3,7 @@
 from collections import defaultdict
 from datetime import timedelta
 from math import isfinite
+
 from odoo.exceptions import ValidationError
 
 
@@ -50,7 +51,7 @@ class Calculation:
     def line(self, kind, record, basis="source", **values):
         key = (kind, record._name, record.id, basis)
         if key in self.used:
-            raise ValidationError("Duplicate cost source %s" % (key,))
+            raise ValidationError(f"Duplicate cost source {key}")
         self.used.add(key)
         if (
             "company_id" in record._fields
@@ -94,9 +95,12 @@ class Calculation:
                 origin=t.loss_type,
                 notes="Eligible elapsed time" if eligible else "Excluded category",
                 unit="minutes",
-                payload=dict(
-                    start=start, end=t.date_end, loss=t.loss_id.id, user=t.user_id.id
-                ),
+                payload={
+                    "start": start,
+                    "end": t.date_end,
+                    "loss": t.loss_id.id,
+                    "user": t.user_id.id,
+                },
             )
             if not start or stop < start or t.workcenter_id != wo.workcenter_id:
                 self.gap(row, "Invalid timer or work center", True)
@@ -139,14 +143,14 @@ class Calculation:
             planned=plan.minutes if plan else wo.duration_expected,
             origin=profile.method if profile else "Missing profile",
             unit="min",
-            payload=dict(
-                sequence=wo.sequence,
-                operation=wo.operation_id.id,
-                mode=wo.cost_mode,
-                state=wo.state,
-                profile=profile.id if profile else False,
-                reported=wo.qty_reported_from_previous_wo,
-            ),
+            payload={
+                "sequence": wo.sequence,
+                "operation": wo.operation_id.id,
+                "mode": wo.cost_mode,
+                "state": wo.state,
+                "profile": profile.id if profile else False,
+                "reported": wo.qty_reported_from_previous_wo,
+            },
         )
         hours, spans = self.times(wo, row)
         blocked = row.pop("blocked", False)
@@ -160,13 +164,13 @@ class Calculation:
                 quantity=entry.hours,
                 unit="person-hours",
                 origin="Supplemental",
-                payload=dict(
-                    start=entry.start,
-                    finish=entry.finish,
-                    operator=entry.operator,
-                    evidence=entry.evidence,
-                    actor=entry.create_uid.id,
-                ),
+                payload={
+                    "start": entry.start,
+                    "finish": entry.finish,
+                    "operator": entry.operator,
+                    "evidence": entry.evidence,
+                    "actor": entry.create_uid.id,
+                },
             )
         native = wo._compute_current_operation_cost()
         row.update(
@@ -307,14 +311,14 @@ class Calculation:
             quantity=qty,
             unit=unit.name,
             origin="Done movement",
-            payload=dict(
-                date=move.date,
-                original_qty=move.quantity,
-                uom=move.uom_id.id,
-                normalized=unit.id,
-                original_move=base.id,
-                sign=sign,
-            ),
+            payload={
+                "date": move.date,
+                "original_qty": move.quantity,
+                "uom": move.uom_id.id,
+                "normalized": unit.id,
+                "original_move": base.id,
+                "sign": sign,
+            },
         )
         if (
             product != base.product_id
@@ -432,13 +436,13 @@ class Calculation:
                 "policy",
                 self.policy,
                 origin="Manager instruction",
-                payload=dict(
-                    reference=self.policy.reference,
-                    crew=self.policy.crew,
-                    multiple=self.policy.multiple,
-                    performance=self.policy.performance,
-                    reason=self.policy.reason,
-                ),
+                payload={
+                    "reference": self.policy.reference,
+                    "crew": self.policy.crew,
+                    "multiple": self.policy.multiple,
+                    "performance": self.policy.performance,
+                    "reason": self.policy.reason,
+                },
             )
         if fee:
             self.line(
@@ -461,9 +465,10 @@ class Calculation:
                 origin=mo.state,
                 quantity=mo.product_qty,
                 unit=mo.uom_id.name,
-                payload=dict(
-                    group=mo.production_group_id.id, sequence=mo.backorder_sequence
-                ),
+                payload={
+                    "group": mo.production_group_id.id,
+                    "sequence": mo.backorder_sequence,
+                },
             )
             if (
                 mo.move_byproduct_ids
@@ -527,29 +532,29 @@ class Calculation:
             else "verified"
         )
         unit = not self.problems and output > 0
-        return dict(
-            known_cost=total,
-            estimated_cost=self.money(self.estimated),
-            verified_cost=self.money(self.verified),
-            actual_material=self.money(material),
-            actual_batch=fee,
-            actual_conversion=self.money(sum(r["conversion"] for r in ops)),
-            actual_labour=self.money(sum(r.get("labour_cost", 0) for r in ops)),
-            actual_machine=self.money(sum(r.get("machine_cost", 0) for r in ops)),
-            actual_native=self.money(
+        return {
+            "known_cost": total,
+            "estimated_cost": self.money(self.estimated),
+            "verified_cost": self.money(self.verified),
+            "actual_material": self.money(material),
+            "actual_batch": fee,
+            "actual_conversion": self.money(sum(r["conversion"] for r in ops)),
+            "actual_labour": self.money(sum(r.get("labour_cost", 0) for r in ops)),
+            "actual_machine": self.money(sum(r.get("machine_cost", 0) for r in ops)),
+            "actual_native": self.money(
                 sum(r["conversion"] for r in ops if r["origin"] == "native")
             ),
-            actual_overhead=self.money(sum(r.get("overhead_cost", 0) for r in ops)),
-            planned_overhead=self.money(
+            "actual_overhead": self.money(sum(r.get("overhead_cost", 0) for r in ops)),
+            "planned_overhead": self.money(
                 sum(root.operation_ids.mapped("overhead_cost"))
             ),
-            completed=output,
-            remaining=max(0, root.quantity - output),
-            has_unit=unit,
-            actual_unit=self.money(total / output) if unit else 0,
-            quality=quality,
-            warnings="\n".join(self.problems),
-            unresolved=len(self.problems),
-            wip=wip,
-            has_estimates=estimated,
-        )
+            "completed": output,
+            "remaining": max(0, root.quantity - output),
+            "has_unit": unit,
+            "actual_unit": self.money(total / output) if unit else 0,
+            "quality": quality,
+            "warnings": "\n".join(self.problems),
+            "unresolved": len(self.problems),
+            "wip": wip,
+            "has_estimates": estimated,
+        }
