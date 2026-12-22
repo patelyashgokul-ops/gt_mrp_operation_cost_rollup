@@ -13,3 +13,11 @@ read_source,Cost source,gt.mrp.cost.source,group_analyst,r,
 company_source,Company source,gt.mrp.cost.source,,crud,"[('company_id', 'in', company_ids)]"
 manage_profile,Manage profiles,gt.mrp.cost.profile,group_manager,cru,
 manage_rate,Manage rates,gt.mrp.cost.rate,group_manager,crud,
+read_actual,Actual,gt.mrp.cost.actual,group_analyst,r,
+company_actual,Actual company,gt.mrp.cost.actual,,crud,"[('company_id', 'in', company_ids)]"
+read_policy,Policy,gt.mrp.cost.policy,group_analyst,r,
+create_policy,New policy,gt.mrp.cost.policy,group_manager,c,
+company_policy,Policy company,gt.mrp.cost.policy,,crud,"[('company_id', 'in', company_ids)]"
+read_labour,Labour,gt.mrp.cost.labour.entry,group_analyst,cr,
+void_labour,Void,gt.mrp.cost.labour.entry,group_manager,u,
+company_labour,Labour company,gt.mrp.cost.labour.entry,,crud,"[('company_id', 'in', company_ids)]"

@@ -45,7 +45,8 @@ class Production(models.Model):
             ('company_id', '=', self.company_id.id), ('workcenter_id', '=', center.id)], limit=1)
         start = wo.date_start or self.date_start or stamp
         minutes = wo.duration_expected
-        row = dict(workorder_id=wo.id, operation_id=wo.operation_id.id, sequence=wo.sequence,
+        _, setup, cleanup = center._get_capacity(wo.product_id, wo.uom_id, wo.production_bom_id.product_qty or 1)
+        row = dict(setup_minutes=setup+cleanup, execution_minutes=max(0,minutes-setup-cleanup),workorder_id=wo.id, operation_id=wo.operation_id.id, sequence=wo.sequence,
                    workcenter_id=center.id, method=profile.method, minutes=minutes,
                    rate_date=start.date())
         if not profile or center.company_id != self.company_id:
@@ -141,3 +142,4 @@ class Production(models.Model):
         for model, rows in [('material', materials), ('operation', operations), ('source', sources)]:
             for row in rows:
                 self.env['gt.mrp.cost.' + model]._freeze(dict(row, rollup_id=roll.id))
+
