@@ -21,3 +21,13 @@ company_policy,Policy company,gt.mrp.cost.policy,,crud,"[('company_id', 'in', co
 read_labour,Labour,gt.mrp.cost.labour.entry,group_analyst,cr,
 void_labour,Void,gt.mrp.cost.labour.entry,group_manager,u,
 company_labour,Labour company,gt.mrp.cost.labour.entry,,crud,"[('company_id', 'in', company_ids)]"
+read_threshold,Read threshold,gt.mrp.cost.threshold,group_analyst,r,
+company_threshold,Company threshold,gt.mrp.cost.threshold,,crud,"[('company_id', 'in', company_ids)]"
+read_variance,Read variance,gt.mrp.cost.variance,group_analyst,r,
+company_variance,Company variance,gt.mrp.cost.variance,,crud,"[('company_id', 'in', company_ids)]"
+read_exception,Read exception,gt.mrp.cost.exception,group_analyst,r,
+company_exception,Company exception,gt.mrp.cost.exception,,crud,"[('company_id', 'in', company_ids)]"
+read_review_log,Read review_log,gt.mrp.cost.review.log,group_analyst,r,
+company_review_log,Company review_log,gt.mrp.cost.review.log,,crud,"[('company_id', 'in', company_ids)]"
+manage_threshold,Manage limits,gt.mrp.cost.threshold,group_manager,cu,
+decision,Document decision,gt.mrp.cost.decision,group_manager,crud,

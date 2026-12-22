@@ -23,7 +23,7 @@ class Production(models.Model):
         if not self.env.user.has_group(ANALYST):
             raise AccessError('Cost analyst required.')
         roll = self.env['gt.mrp.cost.rollup'].search([
-            ('production_id', '=', self.id), ('kind', '=', 'original')], limit=1)
+            ('production_id', '=', self.id)], order='effective desc, revision desc', limit=1)
         if not roll:
             return False
         return dict(type='ir.actions.act_window', res_model=roll._name, res_id=roll.id,
@@ -98,7 +98,7 @@ class Production(models.Model):
             else:
                 row.update(issue='Unverified material cost or quantity')
             materials.append(row)
-            material_data = dict(row, product_name=product.display_name, base_unit=product.uom_id.name,
+            material_data = dict(row, product_name=product.display_name, base_unit=product.uom_id.name, base_id=product.uom_id.id, normalized=move.uom_id._compute_quantity(qty,product.uom_id,round=False),
                                  product_write_date=product.write_date)
             sources.append(evidence('material', move, material_data, qty, move.uom_id.name,
                                     row.get('unit_cost'), 'Company standard price converted to demand UoM'))
@@ -128,11 +128,13 @@ class Production(models.Model):
                       uom_id=self.uom_id.id, captured=stamp, origin='MO confirmation',
                       complete=not issues, issue='\n'.join(dict.fromkeys(issues)),
                       state='review' if issues else 'calculated')
+        batch = self.company_id.gt_cost_threshold_ids.planned_batch or 0.0
+        values.update(planned_batch=batch, output_factor=self.uom_id.factor)
         if not issues:
             mat = sum(r['amount'] for r in materials)
             ops = sum(r['amount'] for r in operations)
-            values.update(materials=mat, operations=ops, amount=mat + ops,
-                          unit_cost=estimated_unit_cost(mat + ops, self.product_qty))
+            values.update(materials=mat, operations=ops, amount=mat + ops + batch,
+                          unit_cost=estimated_unit_cost(mat + ops + batch, self.product_qty))
         order_data = dict(values, product_name=self.product_id.display_name,
                           production_group_id=self.production_group_id.id,
                           backorder_sequence=self.backorder_sequence)
@@ -142,4 +144,5 @@ class Production(models.Model):
         for model, rows in [('material', materials), ('operation', operations), ('source', sources)]:
             for row in rows:
                 self.env['gt.mrp.cost.' + model]._freeze(dict(row, rollup_id=roll.id))
+
 

@@ -132,7 +132,7 @@ class Actual(models.Model):
         if (
             not root
             or root.company_id != self.company_id
-            or self.kind != "original"
+            or self.kind not in ("original","revision")
             or self.state not in ("review", "calculated")
             or root.state == "draft"
         ):
@@ -141,7 +141,9 @@ class Actual(models.Model):
             )
         with self.env.cr.savepoint():
             roll = self.with_context({}, allowed_company_ids=[self.company_id.id])
-            roll.sudo().lock_for_update()
+            roll._lock_review()
+            if roll.review_state in ("approved","pending"):
+                raise ValidationError("Reject pending reviews or create a revision after approval.")
             chain = (
                 roll.production_id.production_group_id.sudo().production_ids
                 or roll.production_id
@@ -159,7 +161,7 @@ class Actual(models.Model):
                 )
             engine = Calculation(roll, chain)
             values = engine.run()
-            fingerprint = digest(engine.rows)
+            assessment, fingerprint = roll._analyse(engine,values)
             values.update(
                 inputs_hash=fingerprint,
                 calculated_at=engine.now,
@@ -169,6 +171,7 @@ class Actual(models.Model):
                 else "Snapshot at calculation time",
             )
             roll.sudo()._replace_actual(engine.rows, values)
+            roll._publish(assessment)
         return {
             "type": "ir.actions.act_window",
             "res_model": self._name,
@@ -196,3 +199,4 @@ class Actual(models.Model):
             )
         super(Frozen, lines.browse()).create(records)
         super(Frozen, self).write(values)
+
