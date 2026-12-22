@@ -8,234 +8,483 @@ from .engine import Calculation
 from .variance import Comparison
 
 
-def update(record,**vals):
-    super(Frozen,record.sudo()).write(vals)
+def update(record, **vals):
+    super(Frozen, record.sudo()).write(vals)
 
 
 class Review(models.Model):
-    _inherit=PREFIX+'rollup'
-    kind=fields.Selection(selection_add=[('revision','Confirmation baseline · revision')],ondelete={'revision':'cascade'})
-    previous_id=fields.Many2one(PREFIX+'rollup',ondelete='restrict')
-    planned_batch=fields.Float(aggregator=None)
-    output_factor=fields.Float()
-    review_state=fields.Selection([('draft','Draft'),('calculated','Calculated'),('pending','In Review'),('rejected','Rejected'),('approved','Approved')],required=True,default='draft',index=True)
-    scope=fields.Selection([('individual','Individual MO'),('batch','Consolidated batch')])
-    assessment=fields.Json()
-    comparable=fields.Float(aggregator=None)
-    comparable_unit=fields.Float(aggregator=None)
-    unit_variance=fields.Float(aggregator=None)
-    volume_effect=fields.Float(aggregator=None)
-    variance=fields.Float('Operational variance',aggregator=None)
-    percentage=fields.Char()
-    reconciled=fields.Boolean()
-    stale=fields.Boolean()
-    decision_sequence=fields.Integer()
-    effective=fields.Boolean(index=True)
-    approved_by=fields.Many2one('res.users',ondelete='restrict')
-    approved_at=fields.Datetime()
-    classification=fields.Char()
-    revision_delta=fields.Float(aggregator=None)
-    variance_ids=fields.One2many(PREFIX+'variance','rollup_id')
-    exception_ids=fields.One2many(PREFIX+'exception','rollup_id')
-    log_ids=fields.One2many(PREFIX+'review.log','rollup_id')
-    _current=models.UniqueIndex('(production_key) WHERE effective')
-    _working=models.UniqueIndex("(production_key) WHERE review_state != 'approved'")
+    _inherit = PREFIX + "rollup"
+    kind = fields.Selection(
+        selection_add=[("revision", "Confirmation baseline · revision")],
+        ondelete={"revision": "cascade"},
+    )
+    previous_id = fields.Many2one(PREFIX + "rollup", ondelete="restrict")
+    planned_batch = fields.Float(aggregator=None)
+    output_factor = fields.Float()
+    review_state = fields.Selection(
+        [
+            ("draft", "Draft"),
+            ("calculated", "Calculated"),
+            ("pending", "In Review"),
+            ("rejected", "Rejected"),
+            ("approved", "Approved"),
+        ],
+        required=True,
+        default="draft",
+        index=True,
+    )
+    scope = fields.Selection(
+        [("individual", "Individual MO"), ("batch", "Consolidated batch")]
+    )
+    assessment = fields.Json()
+    comparable = fields.Float(aggregator=None)
+    comparable_unit = fields.Float(aggregator=None)
+    unit_variance = fields.Float(aggregator=None)
+    volume_effect = fields.Float(aggregator=None)
+    variance = fields.Float("Operational variance", aggregator=None)
+    percentage = fields.Char()
+    reconciled = fields.Boolean()
+    stale = fields.Boolean()
+    decision_sequence = fields.Integer()
+    effective = fields.Boolean(index=True)
+    approved_by = fields.Many2one("res.users", ondelete="restrict")
+    approved_at = fields.Datetime()
+    classification = fields.Char()
+    revision_delta = fields.Float(aggregator=None)
+    variance_ids = fields.One2many(PREFIX + "variance", "rollup_id")
+    exception_ids = fields.One2many(PREFIX + "exception", "rollup_id")
+    log_ids = fields.One2many(PREFIX + "review.log", "rollup_id")
+    _current = models.UniqueIndex("(production_key) WHERE effective")
+    _working = models.UniqueIndex("(production_key) WHERE review_state != 'approved'")
 
     def _lock_review(self):
-        root=self.parent_id or self
+        root = self.parent_id or self
         root.sudo().lock_for_update()
-        if self!=root:
+        if self != root:
             self.sudo().lock_for_update()
         self.invalidate_recordset()
 
-    def _authorise(self,manager=True):
+    def _authorise(self, manager=True):
         self.ensure_one()
-        self.check_access('read')
+        self.check_access("read")
         if manager:
             require_manager(self.env)
-        if not self.env.user.has_group(ANALYST) or self.company_id not in self.env.companies:
-            raise AccessError('Enabled company and costing access required.')
-        return self.with_context({},allowed_company_ids=[self.company_id.id])
+        if (
+            not self.env.user.has_group(ANALYST)
+            or self.company_id not in self.env.companies
+        ):
+            raise AccessError("Enabled company and costing access required.")
+        return self.with_context({}, allowed_company_ids=[self.company_id.id])
 
-    def _analyse(self,engine,values):
-        policy=self.company_id.gt_cost_threshold_ids._snapshot(engine.profiles)
-        comparison=Comparison(self,engine,values,policy).run()
-        rows=[{k:v for k,v in x.items() if k not in ('source_date','unit')} for x in engine.rows]
-        return comparison,digest([self.fingerprint,rows,values,comparison.result,comparison.lines,comparison.issues])
+    def _analyse(self, engine, values):
+        policy = self.company_id.gt_cost_threshold_ids._snapshot(engine.profiles)
+        comparison = Comparison(self, engine, values, policy).run()
+        rows = [
+            {k: v for k, v in x.items() if k not in ("source_date", "unit")}
+            for x in engine.rows
+        ]
+        return comparison, digest(
+            [
+                self.fingerprint,
+                rows,
+                values,
+                comparison.result,
+                comparison.lines,
+                comparison.issues,
+            ]
+        )
 
-    def _insert(self,model,rows):
+    def _insert(self, model, rows):
         if rows:
-            target=self.env[PREFIX+model].sudo()
-            return super(Frozen,target).create([dict(row,rollup_id=self.id,company_id=self.company_id.id,currency_id=self.currency_id.id) for row in rows])
+            target = self.env[PREFIX + model].sudo()
+            return super(Frozen, target).create(
+                [
+                    dict(
+                        row,
+                        rollup_id=self.id,
+                        company_id=self.company_id.id,
+                        currency_id=self.currency_id.id,
+                    )
+                    for row in rows
+                ]
+            )
 
-    def _event(self,name,reason='',previous=None,**data):
-        self._insert('review.log',[dict(name=name,actor=self.env.uid,reason=reason,previous=previous or self.review_state,
-                                       resulting=self.review_state,fingerprint=self.inputs_hash,evidence=dict(data,scope=self.scope,quality=self.quality))])
+    def _event(self, name, reason="", previous=None, local_production_id=False, **data):
+        self._insert(
+            "review.log",
+            [
+                dict(
+                    name=name,
+                    local_production_id=local_production_id,
+                    actor=self.env.uid,
+                    reason=reason,
+                    previous=previous or self.review_state,
+                    resulting=self.review_state,
+                    fingerprint=self.inputs_hash,
+                    evidence=dict(data, scope=self.scope, quality=self.quality),
+                )
+            ],
+        )
 
-    def _transition(self,state,event,reason='',**values):
-        before=self.review_state
-        update(self,review_state=state,**values)
-        self._event(event,reason,before,issues=self.exception_ids.filtered(lambda e:e.status!='resolved').ids)
+    def _transition(self, state, event, reason="", **values):
+        before = self.review_state
+        update(self, review_state=state, **values)
+        self._event(
+            event,
+            reason,
+            before,
+            issues=self.exception_ids.filtered(lambda e: e.status != "resolved").ids,
+        )
 
-    def _publish(self,c):
-        super(Frozen,self.variance_ids.sudo()).unlink()
-        self._insert('variance',c.lines)
-        pending=c.issues.copy()
+    def _publish(self, c):
+        super(Frozen, self.variance_ids.sudo()).unlink()
+        self._insert("variance", c.lines)
+        pending = c.issues.copy()
         for e in self.exception_ids:
-            found=pending.pop(e.fingerprint,None)
-            if not found and e.status!='resolved':
-                update(e,status='resolved',reason='Condition absent on recalculation',validation='Cleared',resolved_by=self.env.uid,resolved_at=fields.Datetime.now())
-                self._event('Exception resolved',e.reason,exception=e.id)
-            elif found and (e.status=='resolved' or (e.status=='acknowledged' and e.validation!=self.inputs_hash)):
-                update(e,status='reopened',reason=False,resolved_by=False,resolved_at=False,validation='Review required')
-                self._event('Exception reopened',exception=e.id)
-        self._insert('exception',list(pending.values()))
-        self._transition('calculated','Calculation completed',stale=False,revision_delta=self.known_cost-self.previous_id.known_cost if self.previous_id else 0,**c.result)
+            found = pending.pop(e.fingerprint, None)
+            if not found and e.status != "resolved":
+                update(
+                    e,
+                    status="resolved",
+                    reason="Condition absent on recalculation",
+                    validation="Cleared",
+                    resolved_by=self.env.uid,
+                    resolved_at=fields.Datetime.now(),
+                )
+                self._event("Exception resolved", e.reason, exception=e.id)
+            elif found and (
+                e.status == "resolved"
+                or (e.status == "acknowledged" and e.validation != self.inputs_hash)
+            ):
+                update(
+                    e,
+                    status="reopened",
+                    reason=False,
+                    resolved_by=False,
+                    resolved_at=False,
+                    validation="Review required",
+                )
+                self._event("Exception reopened", exception=e.id)
+        self._insert("exception", list(pending.values()))
+        self._transition(
+            "calculated",
+            "Calculation completed",
+            stale=False,
+            revision_delta=self.known_cost - self.previous_id.known_cost
+            if self.previous_id
+            else 0,
+            **c.result,
+        )
 
     def _chain(self):
-        mo=self.production_id
+        mo = self.production_id
         if not mo:
-            raise ValidationError('Original manufacturing order unavailable.')
-        mo.check_access('read')
-        chain=(mo.production_group_id.sudo().production_ids or mo).with_env(self.env)
-        chain.check_access('read')
-        chain=chain.sorted(lambda m:(m.backorder_sequence,m.id))
-        if chain[0]!=mo or any(m.company_id!=self.company_id or m.product_id!=self.product_id for m in chain):
-            raise ValidationError('Production group changed.')
+            raise ValidationError("Original manufacturing order unavailable.")
+        mo.check_access("read")
+        chain = (mo.production_group_id.sudo().production_ids or mo).with_env(self.env)
+        chain.check_access("read")
+        chain = chain.sorted(lambda m: (m.backorder_sequence, m.id))
+        if chain[0] != mo or any(
+            m.company_id != self.company_id or m.product_id != self.product_id
+            for m in chain
+        ):
+            raise ValidationError("Production group changed.")
         return chain
 
-    def _check_snapshot(self,chain,lock=False):
+    def _check_snapshot(self, chain, lock=False):
         if lock:
-            moves=chain.all_move_raw_ids|chain.all_move_ids
+            moves = chain.all_move_raw_ids | chain.all_move_ids
             moves |= moves.returned_move_ids
-            for records in (chain.production_group_id,chain,chain.workorder_ids,chain.workorder_ids.time_ids,
-                            moves,moves.move_line_ids,chain.workorder_ids.workcenter_id,moves.product_id,moves.product_id.product_tmpl_id,self.company_id.gt_cost_threshold_ids):
+            for records in (
+                chain.production_group_id,
+                chain,
+                chain.workorder_ids,
+                chain.workorder_ids.time_ids,
+                moves,
+                moves.move_line_ids,
+                chain.workorder_ids.workcenter_id,
+                moves.product_id,
+                moves.product_id.product_tmpl_id,
+                self.company_id.gt_cost_threshold_ids,
+            ):
                 records.sudo().lock_for_update()
-        engine=Calculation(self,chain)
-        values=engine.run()
+        engine = Calculation(self, chain)
+        values = engine.run()
         if lock:
-            for model,rows in self.actual_ids.grouped('model_name').items():
-                self.env[model].browse(sorted(set(rows.mapped('source_key')))).exists().sudo().lock_for_update()
-            self.env[PREFIX+'profile'].browse(sorted(p.id for p in engine.profiles.values())).sudo().lock_for_update()
-        c,key=self._analyse(engine,values)
-        return (key==self.inputs_hash and c.result['reconciled']==self.reconciled
-                and sorted(x['fingerprint'] for x in c.lines)==sorted(self.variance_ids.mapped('fingerprint'))
-                and set(c.issues)==set(self.exception_ids.filtered(lambda e:e.status!='resolved').mapped('fingerprint'))
-                and all(self[k]==v for k,v in c.result.items() if k!='assessment')
-                and all(self[k]==v for k,v in values.items() if isinstance(v,(int,float))))
+            for model, rows in self.actual_ids.grouped("model_name").items():
+                self.env[model].browse(
+                    sorted(set(rows.mapped("source_key")))
+                ).exists().sudo().lock_for_update()
+            self.env[PREFIX + "profile"].browse(
+                sorted(p.id for p in engine.profiles.values())
+            ).sudo().lock_for_update()
+        c, key = self._analyse(engine, values)
+        return (
+            key == self.inputs_hash
+            and c.result["reconciled"] == self.reconciled
+            and sorted(x["fingerprint"] for x in c.lines)
+            == sorted(self.variance_ids.mapped("fingerprint"))
+            and set(c.issues)
+            == set(
+                self.exception_ids.filtered(lambda e: e.status != "resolved").mapped(
+                    "fingerprint"
+                )
+            )
+            and all(self[k] == v for k, v in c.result.items() if k != "assessment")
+            and all(
+                self[k] == v for k, v in values.items() if isinstance(v, (int, float))
+            )
+        )
 
-    def _decide(self,action,reason='',issue=None):
-        roll=self._authorise(action not in ('submit','check'))
+    def _decide(self, action, reason="", issue=None):
+        roll = self._authorise(action not in ("submit", "check"))
         with self.env.cr.savepoint():
             roll._lock_review()
-            return roll._apply(action,(reason or '').strip(),issue.with_env(roll.env) if issue else None)
+            return roll._apply(
+                action,
+                (reason or "").strip(),
+                issue.with_env(roll.env) if issue else None,
+            )
 
-    def _apply(self,action,reason,issue):
-        state=self.review_state
-        allowed={'submit':['calculated'],'reject':['pending'],'approve':['pending'],'revise':['approved'],
-                 'assign':['calculated','pending'],'acknowledge':['calculated','pending']}
-        if action!='check' and state not in allowed.get(action,[]):
-            raise ValidationError('Invalid review transition.')
-        if action in ('reject','revise','acknowledge','approve') and not reason:
-            raise ValidationError('Document the decision first.')
+    def _apply(self, action, reason, issue):
+        state = self.review_state
+        allowed = {
+            "local": ["calculated"],
+            "submit": ["calculated"],
+            "reject": ["pending"],
+            "approve": ["pending"],
+            "revise": ["approved"],
+            "assign": ["calculated", "pending"],
+            "acknowledge": ["calculated", "pending"],
+        }
+        if action != "check" and state not in allowed.get(action, []):
+            raise ValidationError("Invalid review transition.")
+        if (
+            action in ("reject", "revise", "acknowledge", "approve", "local")
+            and not reason
+        ):
+            raise ValidationError("Document the decision first.")
         try:
-            chain=self._chain()
+            chain = self._chain()
         except ValidationError as error:
-            if action!='check':
+            if action != "check":
                 raise
-            update(self,stale=True,freshness='Manufacturing scope unavailable')
-            self._event('Stale calculation',str(error))
-            return {'type':'ir.actions.client','tag':'reload'}
-        if action=='revise':
+            update(self, stale=True, freshness="Manufacturing scope unavailable")
+            self._event("Stale calculation", str(error))
+            return {"type": "ir.actions.client", "tag": "reload"}
+        if action == "revise":
             return self._revision(reason)
-        if action=='reject':
-            self._transition('rejected','Cost rejected',reason)
-        elif action in ('assign','acknowledge'):
-            if not issue or issue.rollup_id!=self or issue.status not in ('open','assigned','reopened'):
-                raise ValidationError('Select an active exception on this revision.')
-            update(self,decision_sequence=self.decision_sequence+1)
-            if action=='assign':
-                update(issue,status='assigned',reviewer_id=self.env.uid)
-                self._event('Exception assigned',exception=issue.id)
+        if action == "local":
+            self._review_member(chain, issue, reason)
+        elif action == "reject":
+            self._transition("rejected", "Cost rejected", reason)
+        elif action in ("assign", "acknowledge"):
+            if (
+                not issue
+                or issue.rollup_id != self
+                or issue.status not in ("open", "assigned", "reopened")
+            ):
+                raise ValidationError("Select an active exception on this revision.")
+            update(self, decision_sequence=self.decision_sequence + 1)
+            if action == "assign":
+                update(issue, status="assigned", reviewer_id=self.env.uid)
+                self._event("Exception assigned", exception=issue.id)
             else:
                 if issue.blocking or self.stale:
-                    raise ValidationError('Correct the source and recalculate.')
-                update(issue,status='acknowledged',reviewer_id=self.env.uid,reason=reason,resolved_by=self.env.uid,resolved_at=fields.Datetime.now(),validation=self.inputs_hash)
-                self._event('Exception acknowledged',reason,exception=issue.id)
+                    raise ValidationError("Correct the source and recalculate.")
+                update(
+                    issue,
+                    status="acknowledged",
+                    reviewer_id=self.env.uid,
+                    reason=reason,
+                    resolved_by=self.env.uid,
+                    resolved_at=fields.Datetime.now(),
+                    validation=self.inputs_hash,
+                )
+                self._event("Exception acknowledged", reason, exception=issue.id)
         else:
             if not self.calculated_at:
-                raise ValidationError('Calculate actual costs first.')
+                raise ValidationError("Calculate actual costs first.")
             try:
-                fresh=self._check_snapshot(chain,action=='approve')
+                fresh = self._check_snapshot(chain, action == "approve")
             except ValidationError:
-                if action!='check':
+                if action != "check":
                     raise
-                fresh=False
-            if action=='check':
-                update(self,stale=not fresh,freshness='Inputs match at last check' if fresh else 'Source or policy divergence')
-                self._event('Inputs checked' if fresh else 'Stale calculation')
+                fresh = False
+            if action == "check":
+                update(
+                    self,
+                    stale=not fresh,
+                    freshness="Inputs match at last check"
+                    if fresh
+                    else "Source or policy divergence",
+                )
+                self._event("Inputs checked" if fresh else "Stale calculation")
             elif not fresh or self.stale:
-                raise ValidationError('Stale calculation. Reject pending review and recalculate.')
-            elif action=='submit':
+                raise ValidationError(
+                    "Stale calculation. Reject pending review and recalculate."
+                )
+            elif action == "submit":
                 if not self.reconciled or self.wip or not self.has_unit:
-                    raise ValidationError('Resolve scope and reconciliation before submission.')
-                self._transition('pending','Review submitted')
+                    raise ValidationError(
+                        "Resolve scope and reconciliation before submission."
+                    )
+                self._transition("pending", "Review submitted")
             else:
                 self._approve(reason)
-        return {'type':'ir.actions.client','tag':'reload'}
+        return {"type": "ir.actions.client", "tag": "reload"}
 
-    def _approve(self,reason):
-        active=self.exception_ids.filtered(lambda e:e.status!='resolved')
-        if (not self.reconciled or not self.complete or not self.has_unit or self.completed<=0 or self.wip or self.unresolved
-            or self.quality not in ('verified','estimated') or any(e.blocking or e.status!='acknowledged' or e.validation!=self.inputs_hash for e in active)
-            or (self.has_estimates and not any(e.category.startswith('Estimated ') for e in active))
-            or not self.currency_id.is_zero(sum(self.variance_ids.mapped('difference'))-self.variance)):
-            raise ValidationError('Resolve blocking issues and acknowledge permitted exceptions.')
+    def _review_member(self, chain, order, reason):
+        if (
+            not order
+            or order not in self.actual_order_ids
+            or self.scope != "batch"
+            or self.stale
+        ):
+            raise ValidationError("Select a calculated batch member.")
+        if not self._check_snapshot(chain, True):
+            raise ValidationError("Recalculate before local review.")
+        member = order.production_id
+        rows = self.actual_ids.filtered(lambda x: x.production_id == member)
+        if (
+            member.state != "done"
+            or order.output <= 0
+            or any(x.issue or x.estimated for x in rows)
+            or self.log_ids.filtered(
+                lambda x: (
+                    x.local_production_id == member
+                    and x.fingerprint == self.inputs_hash
+                )
+            )
+        ):
+            raise ValidationError(
+                "Select a completed verified member awaiting local review."
+            )
+        update(self, decision_sequence=self.decision_sequence + 1)
+        self._event(
+            "Local MO costs reviewed",
+            reason,
+            local_production_id=member.id,
+            production=member.id,
+            output=order.output,
+            total=order.total,
+            sources=rows.mapped("fingerprint"),
+        )
+
+    def _approve(self, reason):
+        active = self.exception_ids.filtered(lambda e: e.status != "resolved")
+        if (
+            not self.reconciled
+            or not self.complete
+            or not self.has_unit
+            or self.completed <= 0
+            or self.wip
+            or self.unresolved
+            or self.quality not in ("verified", "estimated")
+            or any(
+                e.blocking
+                or e.status != "acknowledged"
+                or e.validation != self.inputs_hash
+                for e in active
+            )
+            or (
+                self.has_estimates
+                and not any(e.category.startswith("Estimated ") for e in active)
+            )
+            or not self.currency_id.is_zero(
+                sum(self.variance_ids.mapped("difference")) - self.variance
+            )
+        ):
+            raise ValidationError(
+                "Resolve blocking issues and acknowledge permitted exceptions."
+            )
         if self.previous_id:
-            if not self.previous_id.effective or self.previous_id.scope!=self.scope:
-                raise ValidationError('Previous approval scope changed.')
-            update(self.previous_id,effective=False)
-            self.previous_id.flush_recordset(['effective'])
-        self._transition('approved','Revision approved' if self.previous_id else 'Cost approved',reason,
-                         approved_by=self.env.uid,approved_at=fields.Datetime.now(),effective=True,
-                         classification='Approved Management Estimate' if self.has_estimates else 'Approved Verified Actual')
-        self._event('Effective snapshot changed',reason,prior=self.previous_id.id)
+            if not self.previous_id.effective or self.previous_id.scope != self.scope:
+                raise ValidationError("Previous approval scope changed.")
+            update(self.previous_id, effective=False)
+            self.previous_id.flush_recordset(["effective"])
+        self._transition(
+            "approved",
+            "Revision approved" if self.previous_id else "Cost approved",
+            reason,
+            approved_by=self.env.uid,
+            approved_at=fields.Datetime.now(),
+            effective=True,
+            classification="Approved Management Estimate"
+            if self.has_estimates
+            else "Approved Verified Actual",
+        )
+        self._event("Effective snapshot changed", reason, prior=self.previous_id.id)
 
-    def _revision(self,reason):
-        if not self.effective or self.search_count([('previous_id','=',self.id)]):
-            raise ValidationError('Use the latest revision.')
-        root=self.parent_id or self
-        keys='name production_id production_key product_id bom_id quantity uom_id captured origin complete fingerprint state unit_cost materials operations issue amount planned_batch output_factor'.split()
-        data={k:root[k].id if root._fields[k].type=='many2one' else root[k] for k in keys}
-        new=self.sudo()._freeze(dict(data,kind='revision',parent_id=root.id,previous_id=self.id,revision=self.revision+1))
-        for children in (root.operation_ids,root.material_ids,root.source_ids):
+    def _revision(self, reason):
+        if not self.effective or self.search_count([("previous_id", "=", self.id)]):
+            raise ValidationError("Use the latest revision.")
+        root = self.parent_id or self
+        keys = "name production_id production_key product_id bom_id quantity uom_id captured origin complete fingerprint state unit_cost materials operations issue amount planned_batch output_factor".split()
+        data = {
+            k: root[k].id if root._fields[k].type == "many2one" else root[k]
+            for k in keys
+        }
+        new = self.sudo()._freeze(
+            dict(
+                data,
+                kind="revision",
+                parent_id=root.id,
+                previous_id=self.id,
+                revision=self.revision + 1,
+            )
+        )
+        for children in (root.operation_ids, root.material_ids, root.source_ids):
             if children:
-                super(Frozen,children.sudo().browse()).create(children.copy_data({'rollup_id':new.id}))
-        self._event('Revision authorized',reason,new_revision=new.id)
-        new.with_env(self.env)._event('Revision created',reason,prior=self.id)
-        return dict(type='ir.actions.act_window',name='Cost revision',res_model=self._name,res_id=new.id,views=[(False,'form')])
+                super(Frozen, children.sudo().browse()).create(
+                    children.copy_data({"rollup_id": new.id})
+                )
+        self._event("Revision authorized", reason, new_revision=new.id)
+        new.with_env(self.env)._event("Revision created", reason, prior=self.id)
+        return dict(
+            type="ir.actions.act_window",
+            name="Cost revision",
+            res_model=self._name,
+            res_id=new.id,
+            views=[(False, "form")],
+        )
 
-    def _dialog(self,action,issue=None):
+    def _dialog(self, action, issue=None):
         self._authorise()
-        return dict(type='ir.actions.act_window',name='Document decision',res_model=PREFIX+'decision',views=[(False,'form')],target='new',
-                    context=dict(default_rollup_id=self.id,default_decision=action,default_exception_id=issue.id if issue else False))
+        return dict(
+            type="ir.actions.act_window",
+            name="Document decision",
+            res_model=PREFIX + "decision",
+            views=[(False, "form")],
+            target="new",
+            context=dict(
+                default_rollup_id=self.id,
+                default_decision=action,
+                default_exception_id=issue.id if issue else False,
+            ),
+        )
 
     def action_submit(self):
-        return self._decide('submit')
+        return self._decide("submit")
 
     def action_check(self):
-        return self._decide('check')
+        return self._decide("check")
 
     def action_approve(self):
-        return self._dialog('approve')
+        return self._dialog("approve")
 
     def action_reject(self):
-        return self._dialog('reject')
+        return self._dialog("reject")
 
     def action_revise(self):
-        return self._dialog('revise')
+        return self._dialog("revise")
 
     def action_history(self):
         self._authorise(False)
-        return dict(type='ir.actions.act_window',name='Revisions',res_model=self._name,views=[(False,'list'),(False,'form')],domain=[('production_key','=',self.production_key)])
-
+        return dict(
+            type="ir.actions.act_window",
+            name="Revisions",
+            res_model=self._name,
+            views=[(False, "list"), (False, "form")],
+            domain=[("production_key", "=", self.production_key)],
+        )

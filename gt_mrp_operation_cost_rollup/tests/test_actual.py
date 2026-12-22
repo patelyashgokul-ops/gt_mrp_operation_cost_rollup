@@ -359,8 +359,11 @@ class TestActual(CostCase):
         reversal._action_done()
         r.action_calculate_actual()
         self.assertEqual(r.actual_material_ids.mapped("quantity"), [100, -10])
-        self.assertEqual(r.variance_ids.filtered(lambda x:x.category=="Substitution").difference,-140)
-        self.assertEqual(r.variance,-140)
+        self.assertEqual(
+            r.variance_ids.filtered(lambda x: x.category == "Substitution").difference,
+            -140,
+        )
+        self.assertEqual(r.variance, -140)
         self.assertEqual(
             (r.materials, r.actual_material, r.known_cost), (500, 360, 360), r.warnings
         )

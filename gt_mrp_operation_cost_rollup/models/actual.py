@@ -55,6 +55,13 @@ class Line(models.Model):
     material_cost = fields.Float(aggregator=None)
     batch_cost = fields.Float(aggregator=None)
 
+    def action_local_review(self):
+        self.ensure_one()
+        self.check_access("read")
+        dialog = self.rollup_id._dialog("local")
+        dialog["context"]["default_order_id"] = self.id
+        return dialog
+
 
 class Operation(models.Model):
     _inherit = "gt.mrp.cost.operation"
@@ -132,7 +139,7 @@ class Actual(models.Model):
         if (
             not root
             or root.company_id != self.company_id
-            or self.kind not in ("original","revision")
+            or self.kind not in ("original", "revision")
             or self.state not in ("review", "calculated")
             or root.state == "draft"
         ):
@@ -142,12 +149,14 @@ class Actual(models.Model):
         with self.env.cr.savepoint():
             roll = self.with_context({}, allowed_company_ids=[self.company_id.id])
             roll._lock_review()
-            if roll.review_state in ("approved","pending"):
-                raise ValidationError("Reject pending reviews or create a revision after approval.")
+            if roll.review_state in ("approved", "pending"):
+                raise ValidationError(
+                    "Reject pending reviews or create a revision after approval."
+                )
             chain = roll._chain()
             engine = Calculation(roll, chain)
             values = engine.run()
-            assessment, fingerprint = roll._analyse(engine,values)
+            assessment, fingerprint = roll._analyse(engine, values)
             values.update(
                 inputs_hash=fingerprint,
                 calculated_at=engine.now,
@@ -185,4 +194,3 @@ class Actual(models.Model):
             )
         super(Frozen, lines.browse()).create(records)
         super(Frozen, self).write(values)
-

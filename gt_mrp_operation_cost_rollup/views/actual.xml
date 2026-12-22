@@ -115,7 +115,8 @@
               <field name="origin"/>
               <field name="quantity"/>
               <field name="unit"/>
-              <field name="output" string="Output in original unit"/>
+              <button type="object" name="action_local_review" groups="gt_mrp_operation_cost_rollup.group_manager" string="Review MO" invisible="parent.scope != 'batch' or parent.review_state != 'calculated' or origin != 'done' or issue"/>
+                <field name="output" string="Output in original unit"/>
               <field name="material_cost" widget="monetary"/>
               <field name="conversion" widget="monetary"/>
               <field name="batch_cost" widget="monetary"/>

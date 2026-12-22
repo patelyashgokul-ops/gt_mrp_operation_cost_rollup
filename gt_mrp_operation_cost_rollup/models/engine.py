@@ -17,8 +17,12 @@ class Calculation:
             [("rollup_id", "=", (roll.parent_id or roll).id)], limit=1
         )
         # One2many reads can silently omit rows hidden by record rules.
-        for records in (chain.sudo().workorder_ids,chain.sudo().workorder_ids.time_ids,
-                        chain.sudo().all_move_raw_ids,chain.sudo().all_move_ids):
+        for records in (
+            chain.sudo().workorder_ids,
+            chain.sudo().workorder_ids.time_ids,
+            chain.sudo().all_move_raw_ids,
+            chain.sudo().all_move_ids,
+        ):
             records.with_env(env).check_access("read")
         self.rows = []
         self.problems = []
@@ -470,7 +474,8 @@ class Calculation:
                 quantity=mo.product_qty,
                 unit=mo.uom_id.name,
                 payload={
-                    "group": mo.production_group_id.id, "uom":mo.uom_id.id,
+                    "group": mo.production_group_id.id,
+                    "uom": mo.uom_id.id,
                     "sequence": mo.backorder_sequence,
                 },
             )
@@ -562,4 +567,3 @@ class Calculation:
             "wip": wip,
             "has_estimates": estimated,
         }
-
