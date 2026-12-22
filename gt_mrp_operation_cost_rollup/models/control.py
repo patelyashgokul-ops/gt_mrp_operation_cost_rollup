@@ -1,7 +1,7 @@
 from math import isfinite
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
-from .cost_profile import MANAGER, ANALYST, require_manager
+from .cost_profile import ANALYST, require_manager
 
 PREFIX = 'gt.mrp.cost.'
 LIMITS = ('absolute','percent','operation')
@@ -77,7 +77,7 @@ class Detail(models.AbstractModel):
     _inherit=PREFIX+'frozen'
     _description='Protected cost review detail'
     rollup_id=fields.Many2one(PREFIX+'rollup',required=True,index=True,ondelete='restrict')
-    production_id=fields.Many2one(related='rollup_id.production_id')
+    production_id=fields.Many2one(related='rollup_id.production_id',store=True)
     revision=fields.Integer(related='rollup_id.revision')
     scope=fields.Selection(related='rollup_id.scope')
     fingerprint=fields.Char(index=True)

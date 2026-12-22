@@ -25,10 +25,11 @@ class Review(models.Model):
     comparable_unit=fields.Float(aggregator=None)
     unit_variance=fields.Float(aggregator=None)
     volume_effect=fields.Float(aggregator=None)
-    variance=fields.Float(aggregator=None)
+    variance=fields.Float('Operational variance',aggregator=None)
     percentage=fields.Char()
     reconciled=fields.Boolean()
     stale=fields.Boolean()
+    decision_sequence=fields.Integer()
     effective=fields.Boolean(index=True)
     approved_by=fields.Many2one('res.users',ondelete='restrict')
     approved_at=fields.Datetime()
@@ -105,8 +106,10 @@ class Review(models.Model):
 
     def _check_snapshot(self,chain,lock=False):
         if lock:
+            moves=chain.all_move_raw_ids|chain.all_move_ids
+            moves |= moves.returned_move_ids
             for records in (chain.production_group_id,chain,chain.workorder_ids,chain.workorder_ids.time_ids,
-                            chain.all_move_raw_ids|chain.all_move_ids,self.company_id.gt_cost_threshold_ids):
+                            moves,moves.move_line_ids,chain.workorder_ids.workcenter_id,moves.product_id,moves.product_id.product_tmpl_id,self.company_id.gt_cost_threshold_ids):
                 records.sudo().lock_for_update()
         engine=Calculation(self,chain)
         values=engine.run()
@@ -135,7 +138,14 @@ class Review(models.Model):
             raise ValidationError('Invalid review transition.')
         if action in ('reject','revise','acknowledge','approve') and not reason:
             raise ValidationError('Document the decision first.')
-        chain=self._chain()
+        try:
+            chain=self._chain()
+        except ValidationError as error:
+            if action!='check':
+                raise
+            update(self,stale=True,freshness='Manufacturing scope unavailable')
+            self._event('Stale calculation',str(error))
+            return {'type':'ir.actions.client','tag':'reload'}
         if action=='revise':
             return self._revision(reason)
         if action=='reject':
@@ -143,6 +153,7 @@ class Review(models.Model):
         elif action in ('assign','acknowledge'):
             if not issue or issue.rollup_id!=self or issue.status not in ('open','assigned','reopened'):
                 raise ValidationError('Select an active exception on this revision.')
+            update(self,decision_sequence=self.decision_sequence+1)
             if action=='assign':
                 update(issue,status='assigned',reviewer_id=self.env.uid)
                 self._event('Exception assigned',exception=issue.id)
@@ -154,7 +165,12 @@ class Review(models.Model):
         else:
             if not self.calculated_at:
                 raise ValidationError('Calculate actual costs first.')
-            fresh=self._check_snapshot(chain,action=='approve')
+            try:
+                fresh=self._check_snapshot(chain,action=='approve')
+            except ValidationError:
+                if action!='check':
+                    raise
+                fresh=False
             if action=='check':
                 update(self,stale=not fresh,freshness='Inputs match at last check' if fresh else 'Source or policy divergence')
                 self._event('Inputs checked' if fresh else 'Stale calculation')

@@ -144,21 +144,7 @@ class Actual(models.Model):
             roll._lock_review()
             if roll.review_state in ("approved","pending"):
                 raise ValidationError("Reject pending reviews or create a revision after approval.")
-            chain = (
-                roll.production_id.production_group_id.sudo().production_ids
-                or roll.production_id
-            ).sudo(False)
-            if self.env.su:
-                chain = chain.sudo()
-            chain.check_access("read")
-            chain = chain.sorted(lambda m: (m.backorder_sequence, m.id))
-            if chain[0].id != root.id or any(
-                m.company_id != self.company_id or m.product_id != self.product_id
-                for m in chain
-            ):
-                raise ValidationError(
-                    "Inconsistent production group. Check original order, product and company."
-                )
+            chain = roll._chain()
             engine = Calculation(roll, chain)
             values = engine.run()
             assessment, fingerprint = roll._analyse(engine,values)

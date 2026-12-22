@@ -16,6 +16,10 @@ class Calculation:
         self.policy = env["gt.mrp.cost.policy"].search(
             [("rollup_id", "=", (roll.parent_id or roll).id)], limit=1
         )
+        # One2many reads can silently omit rows hidden by record rules.
+        for records in (chain.sudo().workorder_ids,chain.sudo().workorder_ids.time_ids,
+                        chain.sudo().all_move_raw_ids,chain.sudo().all_move_ids):
+            records.with_env(env).check_access("read")
         self.rows = []
         self.problems = []
         self.unsupported = False

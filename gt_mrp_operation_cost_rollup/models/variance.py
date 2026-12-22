@@ -135,7 +135,7 @@ class Comparison:
             if len(centers)>1 or len({x['production_id'] for x in rows})!=len(rows):
                 self.flag('Ambiguous operation',f'Repeated or mixed centers on plan #{p.id}')
                 continue
-            if not isclose(self.ratio,1) and not isclose(p.setup_minutes+p.execution_minutes,p.minutes):
+            if not isclose(self.ratio,1) and (not isclose(p.setup_minutes+p.execution_minutes,p.minutes) or min(p.setup_minutes,p.execution_minutes)<0):
                 self.flag('Missing setup split',f'Plan #{p.id} lacks frozen setup and execution')
                 continue
             hours=(p.setup_minutes+p.execution_minutes*self.ratio)/60 if not isclose(self.ratio,1) else p.minutes/60
@@ -188,7 +188,7 @@ class Comparison:
         if not v['has_unit'] or v['wip'] or self.ratio<=0:
             self.flag('Scope','Completed output or source attribution unresolved')
             return self
-        if not r.complete:
+        if not r.complete or not r.uom_id:
             return self
         self.materials()
         self.operations()

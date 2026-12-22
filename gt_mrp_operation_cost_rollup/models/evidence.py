@@ -28,6 +28,8 @@ class Policy(models.Model):
         records = super().create(vals_list)
         for rec in records:
             rec.rollup_id.check_access("read")
+            if rec.rollup_id.parent_id:
+                raise ValidationError("Set batch instructions on the original rollup.")
             if (
                 rec.company_id not in self.env.companies
                 or not isfinite(rec.batch_fee)
