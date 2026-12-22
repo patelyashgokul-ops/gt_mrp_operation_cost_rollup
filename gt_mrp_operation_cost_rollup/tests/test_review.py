@@ -506,3 +506,58 @@ class TestReview(CostCase):
             line.rate_delta, 0.01 if "value" in mo.move_raw_ids._fields else 0
         )
         self.assertTrue(r.reconciled)
+
+    def test_company_policy(self):
+        own = self.limits(absolute=True, absolute_warning=10, absolute_critical=15)
+        remote = (
+            self.env["gt.mrp.cost.threshold"]
+            .sudo()
+            .with_company(self.other)
+            .create(
+                {
+                    "company_id": self.other.id,
+                    "absolute": True,
+                    "absolute_warning": 20,
+                    "absolute_critical": 25,
+                }
+            )
+        )
+        self.assertTrue(hits(own._snapshot({}), 16, 100))
+        self.assertFalse(hits(remote._snapshot({}), 16, 100))
+        with self.assertRaises(AccessError):
+            remote.with_user(self.manager).with_context(
+                allowed_company_ids=[self.env.company.id]
+            ).read(["absolute_warning"])
+        with self.assertRaises(AccessError):
+            own.with_user(self.analyst).write({"allow_reference": True})
+        self.profiles[0].write(
+            {"override_operation": True, "warning_limit": 12, "critical_limit": 16}
+        )
+        center = self.centers[0].id
+        self.assertTrue(
+            hits(own._snapshot({center: self.profiles[0]}), 12, 100, center)
+        )
+
+    def test_direct_fallback(self):
+        self.bom.operation_ids[1:].unlink()
+        self.bom.bom_line_ids.operation_id = self.bom.operation_ids
+        self.limits(allow_reference=True)
+        mo, r = self.start(reference=True)
+        self.finish(mo)
+        self.timer(mo.workorder_ids)
+        with patch.object(Calculation, "has_valuation", return_value=False):
+            r.action_calculate_actual()
+            self.assertEqual(
+                r.exception_ids.mapped("category"), ["Estimated reference"]
+            )
+            self.assertEqual(
+                r.variance_ids.filtered(
+                    lambda x: x.category == "Native"
+                ).classification,
+                "Verified",
+            )
+            self.assertEqual((r.verified_cost, r.estimated_cost), (80, 500))
+            self.decide(r, "acknowledge", issue=r.exception_ids)
+            r.action_submit()
+            self.decide(r)
+            self.assertEqual(r.classification, "Approved Management Estimate")

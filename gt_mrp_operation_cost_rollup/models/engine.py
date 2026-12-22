@@ -203,6 +203,7 @@ class Calculation:
                 conversion = row["native_cost"]
                 if not wo.costs_hour:
                     row["estimated"] = True
+                    row["payload"]["estimate_method"] = "native"
                     self.estimated += conversion
                 if row["quantity"] > hours * 60 + 0.01:
                     self.gap(row, "Native duration includes additional loss time")
@@ -232,6 +233,7 @@ class Calculation:
                 )
                 estimate = bool(missing and self.policy.crew and hours)
                 if estimate:
+                    row["payload"]["estimate_method"] = "crew"
                     people = hours * rate.operators
                     row.update(
                         person_hours=people,

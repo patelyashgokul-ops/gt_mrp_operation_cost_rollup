@@ -130,7 +130,21 @@ class Comparison:
             or (mat.product_id.id if mat else False),
             "sources": sources,
             "classification": "Estimated"
-            if any(x.get("estimated") for x in rows)
+            if any(
+                (x["component"] == "material" and x.get("estimated"))
+                or x.get("payload", {}).get("estimate_method") == "native"
+                or (
+                    x.get("payload", {}).get("estimate_method") == "crew"
+                    and (
+                        category in ("Labour", "Method change", "Unplanned operation")
+                        or (
+                            category == "Variable overhead"
+                            and x["payload"]["basis"] == "labour"
+                        )
+                    )
+                )
+                for x in rows
+            )
             else "Verified",
             "explanation": note or f"{category} · {actual:g} less {base:g}",
         }
@@ -231,13 +245,10 @@ class Comparison:
         r = self.r
         plans = r.operation_ids
         matched = defaultdict(list)
+        by_routing = plans.grouped(lambda p: p.operation_id.id)
         for x in self.rows["operation"]:
             key = x["payload"]["operation"]
-            candidates = (
-                plans.filtered(lambda p, key=key: p.operation_id.id == key)
-                if key
-                else plans.browse()
-            )
+            candidates = by_routing.get(key, plans.browse()) if key else plans.browse()
             plan = plans.browse(x["plan_id"]) if x["plan_id"] else candidates
             if x["payload"]["state"] != "done":
                 self.flag("Operation incomplete", x["identity"])
@@ -367,11 +378,7 @@ class Comparison:
                     kind = (
                         "reference"
                         if x["component"] == "material"
-                        else "native"
-                        if x["origin"] == "native"
-                        else "crew"
-                        if x["notes"].startswith("Estimated crew")
-                        else None
+                        else x["payload"].get("estimate_method")
                     )
                     if kind:
                         self.flag(
