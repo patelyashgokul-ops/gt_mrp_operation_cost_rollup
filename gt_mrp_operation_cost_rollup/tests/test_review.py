@@ -509,9 +509,10 @@ class TestReview(CostCase):
 
     def test_company_policy(self):
         own = self.limits(absolute=True, absolute_warning=10, absolute_critical=15)
+        self.manager.sudo().write({"company_ids": [(4, self.other.id)]})
         remote = (
             self.env["gt.mrp.cost.threshold"]
-            .sudo()
+            .with_user(self.manager)
             .with_company(self.other)
             .create(
                 {
@@ -561,3 +562,4 @@ class TestReview(CostCase):
             r.action_submit()
             self.decide(r)
             self.assertEqual(r.classification, "Approved Management Estimate")
+
