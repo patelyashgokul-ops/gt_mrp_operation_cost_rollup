@@ -1,0 +1,22 @@
+{
+    'name': 'Manufacturing Operation Cost Rollup',
+    'summary': 'Freeze order-specific material and operation estimates at confirmation',
+    'version': '20.0.1.0.0',
+    'author': 'Golok Technology',
+    'support': 'patelyash.gokul@gmail.com',
+    'category': 'Manufacturing',
+    'license': 'OPL-1',
+    'price': 139.0,
+    'currency': 'USD',
+    'depends': ['mrp'],
+    'data': [
+        'security/cost_security.xml',
+        'security/ir.model.access.csv',
+        'views/cost_profile_views.xml',
+        'views/cost_rate_views.xml',
+        'views/cost_rollup_views.xml',
+        'views/mrp_production_views.xml',
+        'views/cost_menus.xml',
+    ],
+    'application': True,
+}
