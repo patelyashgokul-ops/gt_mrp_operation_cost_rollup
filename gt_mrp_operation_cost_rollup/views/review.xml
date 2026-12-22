@@ -1,1 +1,273 @@
-<odoo/>
+<odoo>
+<record id="review_form" model="ir.ui.view">
+<field name="name">gt.mrp.cost.review_form</field>
+<field name="model">gt.mrp.cost.rollup</field>
+<field name="inherit_id" ref="rollup_actual"/>
+<field name="arch" type="xml"><header position="inside">
+<button name="action_submit" type="object" string="Submit for Review" invisible="review_state != 'calculated' or not reconciled or stale"/>
+<button name="action_check" type="object" string="Check Source Freshness" invisible="not calculated_at"/>
+<button name="action_approve" type="object" string="Approve Cost" groups="gt_mrp_operation_cost_rollup.group_manager" invisible="review_state != 'pending' or stale"/>
+<button name="action_reject" type="object" string="Reject Cost" groups="gt_mrp_operation_cost_rollup.group_manager" invisible="review_state != 'pending'"/>
+<button name="action_revise" type="object" string="Create Cost Revision" groups="gt_mrp_operation_cost_rollup.group_manager" invisible="not effective"/>
+<button name="action_history" type="object" string="Revisions"/>
+</header>
+<field name="state" position="replace"><field name="review_state" widget="statusbar"/></field>
+<field name="operations" position="after"><field name="planned_batch" widget="monetary" invisible="not complete"/></field>
+<notebook position="before">
+<group><group string="Review"><field name="scope"/>
+<field name="reconciled"/>
+<field name="stale"/>
+<field name="effective"/>
+<field name="classification"/>
+<field name="approved_by"/>
+<field name="approved_at"/></group>
+<group string="Cost comparison" invisible="not reconciled"><field name="comparable"/>
+<field name="volume_effect"/>
+<field name="comparable_unit"/><field name="variance" decoration-danger="variance &gt; 0" decoration-success="variance &lt; 0"/><field name="percentage"/>
+<field name="unit_variance"/><field name="revision_delta" invisible="not previous_id"/><field name="previous_id"/></group></group>
+<div class="alert alert-warning" role="alert" invisible="reconciled or not calculated_at">Comparison unavailable. Review exceptions and calculation quality.</div>
+</notebook>
+<notebook position="inside">
+<page string="Variance Analysis"><field name="variance_ids"/></page>
+<page string="Exceptions"><field name="exception_ids"/></page>
+<page string="Review History"><field name="log_ids"/><field name="assessment"/></page>
+</notebook></field>
+</record>
+<record id="review_list" model="ir.ui.view">
+<field name="name">gt.mrp.cost.review_list</field>
+<field name="model">gt.mrp.cost.rollup</field>
+<field name="inherit_id" ref="rollup_list"/>
+<field name="arch" type="xml"><field name="amount" position="after"><field name="review_state"/>
+<field name="scope"/>
+<field name="calculated_at"/><field name="known_cost" invisible="not calculated_at"/><field name="actual_unit" invisible="not has_unit"/><field name="variance" invisible="not reconciled"/><field name="approved_by"/>
+<field name="effective"/></field></field>
+</record>
+<record id="review_search" model="ir.ui.view">
+<field name="name">gt.mrp.cost.review_search</field>
+<field name="model">gt.mrp.cost.rollup</field>
+<field name="inherit_id" ref="rollup_search"/>
+<field name="arch" type="xml"><search position="inside"><field name="review_state"/>
+<field name="scope"/><filter name="control0" string="Pending review" domain="[('review_state','=','pending')]"/>
+<filter name="control1" string="Approved" domain="[('review_state','=','approved')]"/>
+<filter name="control2" string="Rejected" domain="[('review_state','=','rejected')]"/>
+<filter name="control3" string="Unfavorable" domain="[('variance','&gt;',0)]"/>
+<filter name="control4" string="Favorable" domain="[('variance','&lt;',0)]"/>
+<filter name="control5" string="Estimated fallback" domain="[('has_estimates','=',True)]"/>
+<filter name="control6" string="Stale" domain="[('stale','=',1)]"/>
+<filter name="control7" string="Current effective" domain="[('effective','=',1)]"/>
+<filter name="control8" string="Individual MO" domain="[('scope','=','individual')]"/>
+<filter name="control9" string="Consolidated batch" domain="[('scope','=','batch')]"/><filter name="past" string="Historical revisions" domain="[('effective','=',False),('review_state','=','approved')]"/></search></field>
+</record>
+<record id="variance_list" model="ir.ui.view">
+<field name="name">gt.mrp.cost.variance_list</field>
+<field name="model">gt.mrp.cost.variance</field>
+
+<field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="rollup_id"/>
+<field name="category"/>
+<field name="name"/>
+<field name="workcenter_id"/>
+<field name="product_id"/>
+<field name="comparable"/>
+<field name="actual"/>
+<field name="difference"/>
+<field name="percentage"/>
+<field name="classification"/>
+<field name="explanation"/></list></field>
+</record>
+<record id="variance_form" model="ir.ui.view">
+<field name="name">gt.mrp.cost.variance_form</field>
+<field name="model">gt.mrp.cost.variance</field>
+
+<field name="arch" type="xml"><form create="0" edit="0" delete="0"><header></header><sheet><group><group><field name="rollup_id"/>
+<field name="production_id"/>
+<field name="company_id"/>
+<field name="currency_id"/>
+<field name="revision"/>
+<field name="scope"/>
+<field name="category"/>
+<field name="name"/>
+<field name="workcenter_id"/>
+<field name="product_id"/>
+<field name="comparable"/>
+<field name="actual"/>
+<field name="difference"/>
+<field name="percentage"/>
+<field name="classification"/>
+<field name="explanation"/></group><group><field name="operation_id"/>
+<field name="material_id"/>
+<field name="amount"/>
+<field name="planned_qty"/>
+<field name="actual_qty"/>
+<field name="planned_rate"/>
+<field name="actual_rate"/>
+<field name="split"/>
+<field name="base_delta"/>
+<field name="rate_delta"/>
+<field name="sources"/>
+<field name="quality"/>
+<field name="reconciled"/></group></group></sheet></form></field>
+</record>
+<record id="variance_search" model="ir.ui.view">
+<field name="name">gt.mrp.cost.variance_search</field>
+<field name="model">gt.mrp.cost.variance</field>
+
+<field name="arch" type="xml"><search><field name="rollup_id"/>
+<field name="production_id"/>
+<field name="company_id"/>
+<field name="category"/>
+<field name="workcenter_id"/>
+<field name="product_id"/></search></field>
+</record>
+<record id="exception_list" model="ir.ui.view">
+<field name="name">gt.mrp.cost.exception_list</field>
+<field name="model">gt.mrp.cost.exception</field>
+
+<field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="rollup_id"/>
+<field name="category"/>
+<field name="severity"/>
+<field name="blocking"/>
+<field name="name"/>
+<field name="status"/>
+<field name="reviewer_id"/>
+<field name="reason"/><button name="action_assign" type="object" string="Assign to Me" groups="gt_mrp_operation_cost_rollup.group_manager" invisible="status not in ['open','reopened']"/><button name="action_acknowledge" type="object" string="Acknowledge" groups="gt_mrp_operation_cost_rollup.group_manager" invisible="blocking or status not in ['open','assigned','reopened']"/></list></field>
+</record>
+<record id="exception_form" model="ir.ui.view">
+<field name="name">gt.mrp.cost.exception_form</field>
+<field name="model">gt.mrp.cost.exception</field>
+
+<field name="arch" type="xml"><form create="0" edit="0" delete="0"><header><button name="action_assign" type="object" string="Assign to Me" groups="gt_mrp_operation_cost_rollup.group_manager" invisible="status not in ['open','reopened']"/><button name="action_acknowledge" type="object" string="Acknowledge" groups="gt_mrp_operation_cost_rollup.group_manager" invisible="blocking or status not in ['open','assigned','reopened']"/></header><sheet><group><group><field name="rollup_id"/>
+<field name="production_id"/>
+<field name="company_id"/>
+<field name="currency_id"/>
+<field name="revision"/>
+<field name="scope"/>
+<field name="category"/>
+<field name="severity"/>
+<field name="blocking"/>
+<field name="name"/>
+<field name="status"/>
+<field name="reviewer_id"/>
+<field name="reason"/></group><group><field name="detected"/>
+<field name="amount"/>
+<field name="actual"/>
+<field name="difference"/>
+<field name="resolved_by"/>
+<field name="resolved_at"/>
+<field name="validation"/>
+<field name="evidence"/>
+<field name="fingerprint"/></group></group></sheet></form></field>
+</record>
+<record id="exception_search" model="ir.ui.view">
+<field name="name">gt.mrp.cost.exception_search</field>
+<field name="model">gt.mrp.cost.exception</field>
+
+<field name="arch" type="xml"><search><field name="rollup_id"/>
+<field name="production_id"/>
+<field name="company_id"/>
+<field name="category"/>
+<field name="severity"/>
+<field name="status"/><filter name="control0" string="Critical" domain="[('severity','=','critical')]"/>
+<filter name="control1" string="Blocking" domain="[('blocking','=',1)]"/></search></field>
+</record>
+<record id="review_log_list" model="ir.ui.view">
+<field name="name">gt.mrp.cost.review_log_list</field>
+<field name="model">gt.mrp.cost.review.log</field>
+
+<field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="rollup_id"/>
+<field name="stamp"/>
+<field name="name"/>
+<field name="actor"/>
+<field name="previous"/>
+<field name="resulting"/>
+<field name="reason"/></list></field>
+</record>
+<record id="review_log_form" model="ir.ui.view">
+<field name="name">gt.mrp.cost.review_log_form</field>
+<field name="model">gt.mrp.cost.review.log</field>
+
+<field name="arch" type="xml"><form create="0" edit="0" delete="0"><header></header><sheet><group><group><field name="rollup_id"/>
+<field name="production_id"/>
+<field name="company_id"/>
+<field name="currency_id"/>
+<field name="revision"/>
+<field name="scope"/>
+<field name="stamp"/>
+<field name="name"/>
+<field name="actor"/>
+<field name="previous"/>
+<field name="resulting"/>
+<field name="reason"/></group><group><field name="evidence"/>
+<field name="fingerprint"/></group></group></sheet></form></field>
+</record>
+<record id="decision_form" model="ir.ui.view">
+<field name="name">gt.mrp.cost.decision_form</field>
+<field name="model">gt.mrp.cost.decision</field>
+
+<field name="arch" type="xml"><form><group><field name="rollup_id" readonly="1" force_save="1"/><field name="decision" readonly="1" force_save="1"/><field name="exception_id" invisible="not exception_id" readonly="1" force_save="1"/><field name="reason"/></group><footer><button type="object" name="action_confirm" string="Confirm Decision" class="btn-primary"/><button special="cancel" string="Cancel"/></footer></form></field>
+</record>
+<record id="threshold_form" model="ir.ui.view">
+<field name="name">gt.mrp.cost.threshold_form</field>
+<field name="model">gt.mrp.cost.threshold</field>
+
+<field name="arch" type="xml"><form delete="0"><sheet><group><field name="company_id" readonly="id"/><field name="currency_id"/>
+<field name="planned_batch"/>
+<field name="allow_reference"/>
+<field name="allow_crew"/>
+<field name="allow_native"/></group><group><field name="absolute"/>
+<field name="absolute_warning"/>
+<field name="absolute_critical"/></group><group><field name="percent"/>
+<field name="percent_warning"/>
+<field name="percent_critical"/></group><group><field name="operation"/>
+<field name="operation_warning"/>
+<field name="operation_critical"/></group></sheet></form></field>
+</record>
+<record id="threshold_list" model="ir.ui.view">
+<field name="name">gt.mrp.cost.threshold_list</field>
+<field name="model">gt.mrp.cost.threshold</field>
+
+<field name="arch" type="xml"><list delete="0"><field name="company_id"/>
+<field name="currency_id"/>
+<field name="absolute"/>
+<field name="percent"/>
+<field name="operation"/>
+<field name="allow_reference"/>
+<field name="allow_crew"/>
+<field name="allow_native"/></list></field>
+</record>
+<record id="profile_override" model="ir.ui.view">
+<field name="name">gt.mrp.cost.profile_override</field>
+<field name="model">gt.mrp.cost.profile</field>
+<field name="inherit_id" ref="profile_form"/>
+<field name="arch" type="xml"><field name="status" position="after"><field name="override_operation"/>
+<field name="warning_limit"/>
+<field name="critical_limit"/></field></field>
+</record>
+<record id="threshold_action" model="ir.actions.act_window">
+<field name="name">Cost Thresholds</field>
+<field name="res_model">gt.mrp.cost.threshold</field>
+<field name="view_mode">list,form</field>
+
+</record>
+<menuitem id="threshold_menu" parent="menu_config" action="threshold_action" groups="group_manager"/>
+<record id="variance_action" model="ir.actions.act_window">
+<field name="name">Cost Variance Analysis</field>
+<field name="res_model">gt.mrp.cost.variance</field>
+<field name="view_mode">list,form</field>
+
+</record>
+<menuitem id="variance_menu" parent="menu_control" action="variance_action" />
+<record id="exceptions_action" model="ir.actions.act_window">
+<field name="name">Cost Exceptions</field>
+<field name="res_model">gt.mrp.cost.exception</field>
+<field name="view_mode">list,form</field>
+
+</record>
+<menuitem id="exceptions_menu" parent="menu_control" action="exceptions_action" />
+<record id="pending_action" model="ir.actions.act_window">
+<field name="name">Pending Approvals</field>
+<field name="res_model">gt.mrp.cost.rollup</field>
+<field name="view_mode">list,form</field>
+<field name="domain">[('review_state','=','pending')]</field>
+</record>
+<menuitem id="pending_menu" parent="menu_control" action="pending_action" />
+</odoo>

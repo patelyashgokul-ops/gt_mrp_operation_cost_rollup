@@ -6,7 +6,7 @@
     <field name="arch" type="xml">
       <header position="inside">
         <button name="action_calculate_actual" type="object" class="oe_highlight" string="Calculate Actual Cost" invisible="calculated_at"/>
-        <button name="action_calculate_actual" type="object" class="oe_highlight" string="Recalculate Actual Cost" invisible="not calculated_at"/>
+        <button name="action_calculate_actual" type="object" class="oe_highlight" string="Recalculate Actual Cost" invisible="not calculated_at or review_state in ['pending','approved']"/>
       </header>
       <notebook position="before">
         <group>
@@ -252,3 +252,4 @@
   </record>
   <menuitem id="policy_menu" parent="menu_control" action="policy_action"/>
 </odoo>
+
