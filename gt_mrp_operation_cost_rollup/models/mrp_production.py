@@ -7,6 +7,10 @@ from .cost_profile import ANALYST
 from .cost_source import digest
 
 
+def estimated_unit_cost(amount, quantity):
+    return amount / quantity if quantity > 0 else None
+
+
 class Production(models.Model):
     _inherit = 'mrp.production'
 
@@ -29,6 +33,7 @@ class Production(models.Model):
         drafts = self.filtered(lambda m: m.state == 'draft' and not m.backorder_sequence)
         drafts.check_access('write')
         result = super().action_confirm()
+        drafts.flush_recordset(['state'])
         for mo in drafts.filtered(lambda m: m.state in ('confirmed', 'progress', 'to_close')):
             mo.sudo().with_context({}, allowed_company_ids=[mo.company_id.id])._capture_gt_cost()
         return result
@@ -96,13 +101,15 @@ class Production(models.Model):
                                     'Native hourly or detailed rates in evidence. One machine per detailed operation.'))
             if wo.qty_reported_from_previous_wo:
                 issues.append('Carried operation quantity')
+        if not materials and not operations:
+            issues.append('No planned cost sources')
         if not operations and self.bom_id.operation_ids:
             issues.append('No planned work orders for routed BoM')
         if not materials and self.bom_id.bom_line_ids:
             issues.append('No planned raw moves for component BoM')
         if self.move_byproduct_ids or self.bom_id.type == 'subcontract':
             issues.append('Unsupported output allocation or subcontracting')
-        if self.product_qty <= 0:
+        if estimated_unit_cost(0, self.product_qty) is None:
             issues.append('Unit cost unavailable for nonpositive output')
         issues.extend(r['issue'] for r in operations + materials if r.get('issue'))
         values = dict(name=self.name, production_key=self.id, production_id=self.id,
@@ -114,7 +121,7 @@ class Production(models.Model):
             mat = sum(r['amount'] for r in materials)
             ops = sum(r['amount'] for r in operations)
             values.update(materials=mat, operations=ops, amount=mat + ops,
-                          unit_cost=(mat + ops) / self.product_qty)
+                          unit_cost=estimated_unit_cost(mat + ops, self.product_qty))
         sources.append(evidence('order', self, values, self.product_qty, self.uom_id.name,
                                 values.get('unit_cost'), 'Original order quantities at confirmation'))
         roll = ledger._freeze(dict(values, fingerprint=digest(sources)))
