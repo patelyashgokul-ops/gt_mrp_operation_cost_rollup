@@ -1,0 +1,9 @@
+<odoo>
+<record id="production_cost_button" model="ir.ui.view">
+<field name="name">mrp.production.cost.button</field>
+<field name="model">mrp.production</field>
+<field name="inherit_id" ref="mrp.mrp_production_form_view"/>
+<field name="arch" type="xml">
+<xpath expr="//div[@name='button_box']" position="inside">
+<button name="action_open_gt_cost" type="object" class="oe_stat_button" icon="fa-calculator" string="Cost Rollup" invisible="not gt_cost_ids" groups="gt_mrp_operation_cost_rollup.group_analyst"/>
+</xpath></field></record></odoo>

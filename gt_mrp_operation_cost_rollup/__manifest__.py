@@ -11,7 +11,7 @@
     'depends': ['mrp'],
     'data': [
         'security/cost_security.xml',
-        'security/ir.model.access.csv',
+        'security/ir.access.csv',
         'views/cost_profile_views.xml',
         'views/cost_rate_views.xml',
         'views/cost_rollup_views.xml',

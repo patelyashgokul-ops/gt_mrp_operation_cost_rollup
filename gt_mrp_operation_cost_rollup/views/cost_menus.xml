@@ -1,0 +1,7 @@
+<odoo>
+<menuitem id="menu_control" name="Cost Control" parent="mrp.menu_mrp_root" groups="group_analyst" sequence="65"/>
+<menuitem id="menu_rollup" parent="menu_control" action="action_rollup" sequence="1"/>
+<menuitem id="menu_config" parent="menu_control" name="Configuration" sequence="2"/>
+<menuitem id="menu_profile" parent="menu_config" action="action_profile"/>
+<menuitem id="menu_rate" parent="menu_config" action="action_rate"/>
+</odoo>

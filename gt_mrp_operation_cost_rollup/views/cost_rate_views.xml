@@ -1,0 +1,48 @@
+<odoo>
+<record id="rate_list" model="ir.ui.view">
+<field name="name">gt.mrp.cost.rate.list</field>
+<field name="model">gt.mrp.cost.rate</field>
+<field name="arch" type="xml">
+<list ><field name="profile_id"/>
+<field name="company_id"/>
+<field name="start"/>
+<field name="end"/>
+<field name="machine"/>
+<field name="labour"/>
+<field name="operators"/>
+<field name="overhead"/>
+<field name="basis"/>
+<field name="fixed"/>
+<field name="currency_id"/>
+<field name="state"/></list>
+</field>
+</record>
+<record id="rate_form" model="ir.ui.view">
+<field name="name">gt.mrp.cost.rate.form</field>
+<field name="model">gt.mrp.cost.rate</field>
+<field name="arch" type="xml">
+<form><header>
+<button name="action_approve" string="Approve" type="object" groups="gt_mrp_operation_cost_rollup.group_manager" invisible="state != 'draft' or not id" class="btn-primary" confirm="Freeze this rate and its effective dates permanently?"/>
+<field name="state" widget="statusbar"/></header><sheet>
+<group><group><field name="profile_id" readonly="state == 'approved'"/>
+<field name="company_id"/>
+<field name="currency_id"/>
+<field name="start" readonly="state == 'approved'"/>
+<field name="end" readonly="state == 'approved'"/></group><group><field name="machine" readonly="state == 'approved'"/>
+<field name="labour" readonly="state == 'approved'"/>
+<field name="operators" readonly="state == 'approved'"/>
+<field name="overhead" readonly="state == 'approved'"/>
+<field name="basis" readonly="state == 'approved'"/>
+<field name="fixed" readonly="state == 'approved'"/></group></group>
+<p>Dates use UTC. Set an end date for future changes within this profile. One machine and the planned crew run for the expected duration.</p>
+<group><field name="verified" readonly="state == 'approved'"/><field name="approved_by"/>
+<field name="approved_at"/></group>
+<field name="notes" readonly="state == 'approved'"/></sheet></form>
+</field>
+</record>
+<record id="action_rate" model="ir.actions.act_window">
+<field name="name">Cost Rates &amp; Versions</field>
+<field name="res_model">gt.mrp.cost.rate</field>
+<field name="view_mode">list,form</field>
+</record>
+</odoo>

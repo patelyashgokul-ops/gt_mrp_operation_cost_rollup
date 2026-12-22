@@ -1,0 +1,15 @@
+id,name,model_id,group_id/id,operation,domain
+read_profile,Cost profile,gt.mrp.cost.profile,group_analyst,r,
+company_profile,Company profile,gt.mrp.cost.profile,,crud,"[('company_id', 'in', company_ids)]"
+read_rate,Cost rate,gt.mrp.cost.rate,group_analyst,r,
+company_rate,Company rate,gt.mrp.cost.rate,,crud,"[('company_id', 'in', company_ids)]"
+read_rollup,Cost rollup,gt.mrp.cost.rollup,group_analyst,r,
+company_rollup,Company rollup,gt.mrp.cost.rollup,,crud,"[('company_id', 'in', company_ids)]"
+read_operation,Cost operation,gt.mrp.cost.operation,group_analyst,r,
+company_operation,Company operation,gt.mrp.cost.operation,,crud,"[('company_id', 'in', company_ids)]"
+read_material,Cost material,gt.mrp.cost.material,group_analyst,r,
+company_material,Company material,gt.mrp.cost.material,,crud,"[('company_id', 'in', company_ids)]"
+read_source,Cost source,gt.mrp.cost.source,group_analyst,r,
+company_source,Company source,gt.mrp.cost.source,,crud,"[('company_id', 'in', company_ids)]"
+manage_profile,Manage profiles,gt.mrp.cost.profile,group_manager,cru,
+manage_rate,Manage rates,gt.mrp.cost.rate,group_manager,crud,
