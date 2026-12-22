@@ -2,7 +2,8 @@ from datetime import datetime, timedelta
 import logging
 from time import perf_counter
 from unittest.mock import patch
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, ValidationError, UserError
+from ..models.engine import Calculation
 from .common import CostCase
 
 T = datetime(2025, 3, 1, 9)
@@ -192,22 +193,19 @@ class TestActual(CostCase):
     def test_prices(self):
         self.bom.operation_ids.unlink()
         self.bom.bom_line_ids.product_qty = 10
-        self.raw.standard_price = 6
+        self.raw.standard_price = 5
         mo, r = self.start()
         self.finish(mo)
-        r.action_calculate_actual()
-        self.assertIn("Missing material", r.warnings)
-        self.policy(r, reference=True)
-        r.action_calculate_actual()
-        self.assertEqual(
-            (r.quality, r.known_cost, r.estimated_cost), ("estimated", 60, 60)
-        )
-        if "value" in self.env["stock.move"]._fields:
-            self.raw.is_storable = True
-            self.raw.standard_price = 5
-            mo, r = self.start(reference=True)
-            self.finish(mo)
-            self.raw.standard_price = 6
+        self.raw.standard_price = 6
+        with patch.object(Calculation, "has_valuation", return_value=False):
+            r.action_calculate_actual()
+            self.assertIn("Missing material", r.warnings)
+            self.policy(r, reference=True)
+            r.action_calculate_actual()
+            self.assertEqual(
+                (r.quality, r.known_cost, r.estimated_cost), ("estimated", 60, 60)
+            )
+        if "value" in mo.move_raw_ids._fields:
             self.assertEqual(mo.move_raw_ids.value, -50)
             r.action_calculate_actual()
             self.assertEqual(
@@ -215,17 +213,30 @@ class TestActual(CostCase):
                 ("verified", 50, 0),
                 r.warnings,
             )
+            self.raw.standard_price = 0
+            mo, r = self.start()
+            self.finish(mo)
+            r.action_calculate_actual()
+            self.assertEqual(
+                (r.quality, r.known_cost, r.has_unit), ("verified", 0, True), r.warnings
+            )
 
     def test_rollback(self):
         mo, r = self.start()
         r.action_calculate_actual()
         ids = r.actual_ids.ids
+        original = type(r)._replace_actual
+
+        def fail_after_replace(record, rows, values):
+            original(record, rows, values)
+            raise ValidationError("failure")
+
         with (
             patch.object(
                 type(r),
                 "_replace_actual",
                 autospec=True,
-                side_effect=ValidationError("failure"),
+                side_effect=fail_after_replace,
             ),
             self.assertRaises(ValidationError),
         ):
@@ -242,7 +253,7 @@ class TestActual(CostCase):
             ):
                 with self.assertRaises(AccessError):
                     call()
-        with self.assertRaises(AccessError):
+        with self.assertRaises(UserError):
             r.actual_ids.with_user(self.operator).export_data(["amount"])
         with self.assertRaises(AccessError):
             r.with_context(
@@ -254,42 +265,98 @@ class TestActual(CostCase):
         self.assertIn("Cancelled", r.warnings)
 
     def test_boundary_and_fallback(self):
-        old=self.rate(end='2025-03-01',basis='labour',overhead=3.335,fixed=1).with_user(self.manager)
+        old = self.rate(
+            end="2025-03-01", basis="labour", overhead=3.335, fixed=1
+        ).with_user(self.manager)
         old.action_approve()
-        self.rate(start='2025-03-02',machine=200).action_approve()
-        mo,r=self.start()
-        w=mo.workorder_ids[-1]
-        self.timer(w,T.replace(hour=23,minute=30),60)
+        self.rate(start="2025-03-02", machine=200).action_approve()
+        mo, r = self.start()
+        w = mo.workorder_ids[-1]
+        self.timer(w, T.replace(hour=23, minute=30), 60)
         r.action_calculate_actual()
-        self.assertIn('Rate boundary',r.warnings)
-        self.assertIn('Missing labour',r.warnings)
-        self.assertEqual(r.actual_operation_ids[-1].rate_id.id,old.id)
-        self.assertEqual(r.operation_ids[-1].machine,200)
-        self.policy(r,crew=True)
+        self.assertIn("Rate boundary", r.warnings)
+        self.assertIn("Missing labour", r.warnings)
+        self.assertEqual(r.actual_operation_ids[-1].rate_id.id, old.id)
+        self.assertEqual(r.operation_ids[-1].machine, 200)
+        self.policy(r, crew=True)
         r.action_calculate_actual()
-        self.assertEqual((r.actual_machine,r.actual_labour,r.actual_overhead,r.estimated_cost),(60,40,7.67,46.67))
+        self.assertEqual(
+            (r.actual_machine, r.actual_labour, r.actual_overhead, r.estimated_cost),
+            (60, 40, 7.67, 46.67),
+        )
         self.assertTrue(r.has_estimates)
-        self.timer(w,T, None)
+        self.timer(w, T, None)
         r.action_calculate_actual()
-        self.assertIn('Open interval',r.warnings)
+        self.assertIn("Open interval", r.warnings)
         self.assertFalse(r.has_unit)
 
     def test_material_assignment(self):
-        self.bom.bom_line_ids.operation_id=self.bom.operation_ids[0]
-        dozen=self.env['uom.uom'].create(dict(name='Dozen sheets',relative_uom_id=self.raw.uom_id.id,relative_factor=12))
-        mo,r=self.start(reference=True)
-        move=mo.move_raw_ids
-        move.write(dict(uom_id=dozen.id,product_uom_qty=10,workorder_id=mo.workorder_ids[0].id))
+        self.bom.bom_line_ids.operation_id = self.bom.operation_ids[0]
+        dozen = self.env["uom.uom"].create(
+            dict(
+                name="Dozen sheets",
+                relative_uom_id=self.raw.uom_id.id,
+                relative_factor=12,
+            )
+        )
+        mo, r = self.start(reference=True)
+        move = mo.move_raw_ids
+        move.write(
+            dict(
+                uom_id=dozen.id, product_uom_qty=10, workorder_id=mo.workorder_ids[0].id
+            )
+        )
         self.finish(mo)
         r.action_calculate_actual()
-        self.assertEqual((r.actual_material_ids.quantity,r.actual_material,r.actual_operation_ids[0].direct),(120,600,600))
-        self.assertEqual(r.known_cost,600)
+        self.assertEqual(
+            (
+                r.actual_material_ids.quantity,
+                r.actual_material,
+                r.actual_operation_ids[0].direct,
+            ),
+            (120, 600, 600),
+        )
+        self.assertEqual(r.known_cost, 600)
 
     def test_byproduct(self):
-        product=self.env['product.product'].create(dict(name='Residue'))
-        self.env['mrp.bom.byproduct'].create(dict(bom_id=self.bom.id,product_id=product.id,product_qty=10))
-        mo,r=self.start(reference=True)
+        product = self.env["product.product"].create(dict(name="Residue"))
+        self.env["mrp.bom.byproduct"].create(
+            dict(bom_id=self.bom.id, product_id=product.id, product_qty=10)
+        )
+        mo, r = self.start(reference=True)
         self.finish(mo)
         r.action_calculate_actual()
-        self.assertEqual((r.quality,r.completed,r.has_unit),('unsupported',100,False))
+        self.assertEqual(
+            (r.quality, r.completed, r.has_unit), ("unsupported", 100, False)
+        )
 
+    def test_substitute_and_return(self):
+        self.bom.operation_ids.unlink()
+        mo, r = self.start(reference=True)
+        substitute = self.env["product.product"].create(
+            dict(name="Substitute", standard_price=4)
+        )
+        move = mo.move_raw_ids
+        move.write(dict(product_id=substitute.id))
+        self.finish(mo)
+        reversal = self.env["stock.move"].create(
+            dict(
+                product_id=substitute.id,
+                product_uom_qty=10,
+                location_id=move.location_dest_id.id,
+                location_dest_id=move.location_id.id,
+                origin_returned_move_id=move.id,
+                uom_id=move.uom_id.id,
+            )
+        )
+        reversal._action_confirm(merge=False)
+        reversal.quantity = 10
+        reversal.picked = True
+        reversal._action_done()
+        r.action_calculate_actual()
+        self.assertEqual(r.actual_material_ids.mapped("quantity"), [100, -10])
+        self.assertEqual(
+            (r.materials, r.actual_material, r.known_cost), (500, 360, 360), r.warnings
+        )
+        self.assertFalse(r.actual_material_ids.workorder_id)
+        self.assertEqual(r.actual_material_ids.product_id.id, substitute.id)

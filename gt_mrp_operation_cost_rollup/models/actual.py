@@ -184,7 +184,8 @@ class Actual(models.Model):
         for row in rows:
             records.append(
                 dict(
-                    row, payload=json.loads(json.dumps(row.get("payload", {}), default=str)),
+                    row,
+                    payload=json.loads(json.dumps(row.get("payload", {}), default=str)),
                     rollup_id=self.id,
                     company_id=self.company_id.id,
                     currency_id=self.currency_id.id,
@@ -193,4 +194,3 @@ class Actual(models.Model):
             )
         super(Frozen, lines.browse()).create(records)
         super(Frozen, self).write(values)
-

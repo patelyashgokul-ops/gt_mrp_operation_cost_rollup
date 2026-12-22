@@ -43,7 +43,7 @@ class Calculation:
         self.estimated = 0
         self.running = 0
 
-    def line(self, kind, record, basis="", **values):
+    def line(self, kind, record, basis="source", **values):
         key = (kind, record._name, record.id, basis)
         if key in self.used:
             raise ValidationError("Duplicate cost source %s" % (key,))
@@ -271,6 +271,10 @@ class Calculation:
         )
         return row
 
+    @staticmethod
+    def has_valuation(move):
+        return "value" in move._fields and (move.is_in or move.is_out)
+
     def movement(self, move, base, raw, sign):
         product = move.product_id
         if product.company_id and product.company_id != self.roll.company_id:
@@ -326,7 +330,7 @@ class Calculation:
             wo = False
         if wo:
             row.update(workorder_id=wo.id)
-        valued = "value" in move._fields and (move.is_in or move.is_out)
+        valued = self.has_valuation(move)
         if valued:
             if (
                 move.is_out != (sign > 0)
