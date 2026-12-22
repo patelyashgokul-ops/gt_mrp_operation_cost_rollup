@@ -33,6 +33,7 @@ class Production(models.Model):
         drafts = self.filtered(lambda m: m.state == 'draft' and not m.backorder_sequence)
         drafts.check_access('write')
         result = super().action_confirm()
+        # Serialize competing confirmations on the MO before inserting the unique original.
         drafts.flush_recordset(['state'])
         for mo in drafts.filtered(lambda m: m.state in ('confirmed', 'progress', 'to_close')):
             mo.sudo().with_context({}, allowed_company_ids=[mo.company_id.id])._capture_gt_cost()
@@ -49,6 +50,7 @@ class Production(models.Model):
                    rate_date=start.date())
         if not profile or center.company_id != self.company_id:
             return dict(row, issue='Missing company work center profile')
+        row.update(profile_id=profile.id, planned_start=start)
         if not isfinite(minutes) or minutes <= 0:
             return dict(row, issue='Missing expected duration')
         if profile.method == 'native':
@@ -68,6 +70,7 @@ class Production(models.Model):
                    machine_cost=hours * rate.machine, labour_cost=people * rate.labour,
                    overhead_cost=overhead, amount=hours * rate.machine + people * rate.labour + overhead)
         finish = wo.date_finished or start + timedelta(minutes=minutes)
+        row.update(planned_finish=finish)
         if rate.end and (finish - timedelta(microseconds=1)).date() > rate.end:
             row.update(issue='Operation spans rate boundary')
         return row
@@ -83,6 +86,9 @@ class Production(models.Model):
         for move in self.move_raw_ids.filtered(lambda m: m.state != 'cancel'):
             product = move.product_id
             qty = move.product_uom_qty
+            if product.company_id and product.company_id != self.company_id:
+                issues.append('Material outside manufacturing company')
+                continue
             price = product.uom_id._compute_price(product.standard_price, move.uom_id)
             row = dict(move_id=move.id, product_id=product.id, quantity=qty, uom_id=move.uom_id.id,
                        priced_at=stamp, origin='Company standard price')
@@ -91,12 +97,16 @@ class Production(models.Model):
             else:
                 row.update(issue='Unverified material cost or quantity')
             materials.append(row)
-            sources.append(evidence('material', move, row, qty, move.uom_id.name,
+            material_data = dict(row, product_name=product.display_name, base_unit=product.uom_id.name,
+                                 product_write_date=product.write_date)
+            sources.append(evidence('material', move, material_data, qty, move.uom_id.name,
                                     row.get('unit_cost'), 'Company standard price converted to demand UoM'))
         for wo in self.workorder_ids.filtered(lambda w: w.state != 'cancel'):
             row = self._gt_operation(wo, stamp)
             operations.append(row)
-            sources.append(evidence('operation', wo, row, row['minutes'], 'min', row.get('native'),
+            operation_data = dict(row, duration_unit='minutes', cost_mode=wo.cost_mode,
+                                  operation_name=wo.operation_id.name, center_name=wo.workcenter_id.name)
+            sources.append(evidence('operation', wo, operation_data, row['minutes'], 'min', row.get('native'),
                                     f'{wo.workcenter_id.name} · mode {wo.cost_mode} · '
                                     'Native hourly or detailed rates in evidence. One machine per detailed operation.'))
             if wo.qty_reported_from_previous_wo:
@@ -122,7 +132,10 @@ class Production(models.Model):
             ops = sum(r['amount'] for r in operations)
             values.update(materials=mat, operations=ops, amount=mat + ops,
                           unit_cost=estimated_unit_cost(mat + ops, self.product_qty))
-        sources.append(evidence('order', self, values, self.product_qty, self.uom_id.name,
+        order_data = dict(values, product_name=self.product_id.display_name,
+                          production_group_id=self.production_group_id.id,
+                          backorder_sequence=self.backorder_sequence)
+        sources.append(evidence('order', self, order_data, self.product_qty, self.uom_id.name,
                                 values.get('unit_cost'), 'Original order quantities at confirmation'))
         roll = ledger._freeze(dict(values, fingerprint=digest(sources)))
         for model, rows in [('material', materials), ('operation', operations), ('source', sources)]:

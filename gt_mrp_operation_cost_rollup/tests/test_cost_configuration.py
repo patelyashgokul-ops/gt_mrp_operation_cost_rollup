@@ -1,3 +1,4 @@
+from odoo.tests import Form
 from odoo.exceptions import AccessError, ValidationError
 from .common import CostCase
 
@@ -36,3 +37,17 @@ class TestConfiguration(CostCase):
             rate.machine = 1
         with self.assertRaises(ValidationError):
             rate.unlink()
+
+    def test_rate_form(self):
+        form = Form(self.rates)
+        form.profile_id = self.profiles[-1]
+        form.start = '2027-01-01'
+        form.machine = 10
+        form.labour = 0
+        form.overhead = 0
+        form.fixed = 0
+        form.basis = 'machine'
+        form.verified = True
+        rate = form.save()
+        rate.action_approve()
+        self.assertEqual(rate.state, 'approved')

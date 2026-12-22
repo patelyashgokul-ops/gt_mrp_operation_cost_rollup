@@ -34,7 +34,8 @@ class Source(models.Model):
         record.ensure_one()
         if record._name != MODELS[component] or record.company_id != self.env.company:
             raise ValidationError('Invalid estimate source.')
-        payload = json.loads(json.dumps(data, default=str))
+        payload = json.loads(json.dumps(dict(data, company_id=record.company_id.id,
+                                             currency=record.company_id.currency_id.name), default=str))
         values = dict(component=component, model_name=record._name, source_key=record.id,
                       identity=record.display_name, source_date=record.write_date,
                       quantity=quantity, unit=unit, rate=rate, amount=data.get('amount'),

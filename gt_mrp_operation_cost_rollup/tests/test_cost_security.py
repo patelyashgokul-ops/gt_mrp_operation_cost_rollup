@@ -42,3 +42,12 @@ class TestSecurity(CostCase):
             model = self.env['gt.mrp.cost.' + name].with_user(self.manager)
             for kind in ('list', 'form'):
                 self.assertIn('<' + kind, model.get_view(self.env.ref(PREFIX + name + '_' + kind).id, kind)['arch'])
+
+    def test_foreign_ledger(self):
+        mo = self.order()
+        mo.action_confirm()
+        roll = self.roll(mo)
+        self.manager.sudo().write({'company_ids': [(4, self.other.id)]})
+        for row in (roll, roll.material_ids, roll.operation_ids, roll.source_ids):
+            with self.assertRaises(AccessError):
+                row.with_user(self.manager).with_context(allowed_company_ids=[self.other.id]).read(['amount'])

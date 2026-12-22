@@ -41,8 +41,8 @@ class Rate(models.Model):
         for key in NUMBERS:
             if key in vals:
                 value = vals[key]
-                if (type(value) not in (int, float) or not math.isfinite(value) or value < 0
-                        or key == 'operators' and (value < 1 or int(value) != value)):
+                if (type(value) not in (int, float) or value < 0 or value > 1.7976931348623157e308 or not math.isfinite(value)
+                        or key == 'operators' and (not 1 <= value <= 2147483647 or int(value) != value)):
                     raise ValidationError('Invalid rate or operator count.')
 
     @api.model_create_multi
