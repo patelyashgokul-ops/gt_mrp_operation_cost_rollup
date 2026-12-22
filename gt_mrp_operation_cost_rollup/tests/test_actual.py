@@ -252,3 +252,44 @@ class TestActual(CostCase):
         r.action_calculate_actual()
         self.assertFalse(r.has_unit)
         self.assertIn("Cancelled", r.warnings)
+
+    def test_boundary_and_fallback(self):
+        old=self.rate(end='2025-03-01',basis='labour',overhead=3.335,fixed=1).with_user(self.manager)
+        old.action_approve()
+        self.rate(start='2025-03-02',machine=200).action_approve()
+        mo,r=self.start()
+        w=mo.workorder_ids[-1]
+        self.timer(w,T.replace(hour=23,minute=30),60)
+        r.action_calculate_actual()
+        self.assertIn('Rate boundary',r.warnings)
+        self.assertIn('Missing labour',r.warnings)
+        self.assertEqual(r.actual_operation_ids[-1].rate_id.id,old.id)
+        self.assertEqual(r.operation_ids[-1].machine,200)
+        self.policy(r,crew=True)
+        r.action_calculate_actual()
+        self.assertEqual((r.actual_machine,r.actual_labour,r.actual_overhead,r.estimated_cost),(60,40,7.67,46.67))
+        self.assertTrue(r.has_estimates)
+        self.timer(w,T, None)
+        r.action_calculate_actual()
+        self.assertIn('Open interval',r.warnings)
+        self.assertFalse(r.has_unit)
+
+    def test_material_assignment(self):
+        self.bom.bom_line_ids.operation_id=self.bom.operation_ids[0]
+        dozen=self.env['uom.uom'].create(dict(name='Dozen sheets',relative_uom_id=self.raw.uom_id.id,relative_factor=12))
+        mo,r=self.start(reference=True)
+        move=mo.move_raw_ids
+        move.write(dict(uom_id=dozen.id,product_uom_qty=10,workorder_id=mo.workorder_ids[0].id))
+        self.finish(mo)
+        r.action_calculate_actual()
+        self.assertEqual((r.actual_material_ids.quantity,r.actual_material,r.actual_operation_ids[0].direct),(120,600,600))
+        self.assertEqual(r.known_cost,600)
+
+    def test_byproduct(self):
+        product=self.env['product.product'].create(dict(name='Residue'))
+        self.env['mrp.bom.byproduct'].create(dict(bom_id=self.bom.id,product_id=product.id,product_qty=10))
+        mo,r=self.start(reference=True)
+        self.finish(mo)
+        r.action_calculate_actual()
+        self.assertEqual((r.quality,r.completed,r.has_unit),('unsupported',100,False))
+
