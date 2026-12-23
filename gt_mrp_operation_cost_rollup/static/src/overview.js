@@ -100,7 +100,7 @@ class CostOverview extends Component {
             ["Variance drivers", d.drivers, d.allLines], ["Operations · top 8 by net conversion variance", d.operations.slice(0,8), d.allOps]];
     }
     bar(rows, value) {
-        const max = Math.max(1,...rows.map(r => Math.max(Math.abs(r.value || 0),Math.abs(r.actual || 0),Math.abs(r.plan || 0))));
+        const max = Math.max(1,...rows.map(r => r.value == null ? Math.max(Math.abs(r.actual), Math.abs(r.plan)) : Math.abs(r.value)));
         return "width:" + Math.abs(value) * 100 / max + "%";
     }
     open(row, mode = "list") {
@@ -115,3 +115,4 @@ class CostOverview extends Component {
     }
 }
 registry.category("actions").add("gt_cost_overview", CostOverview);
+
