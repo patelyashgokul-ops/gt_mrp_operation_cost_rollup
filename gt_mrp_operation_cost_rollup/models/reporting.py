@@ -36,11 +36,11 @@ class Reporting(models.Model):
     production_end = fields.Datetime(
         compute="_capture_end", store=True, index=True, recursive=True
     )
-    previous_cost = fields.Float(related="previous_id.known_cost", aggregator=None)
-    previous_plan = fields.Float(related="previous_id.comparable", aggregator=None)
-    previous_unit = fields.Float(related="previous_id.actual_unit", aggregator=None)
-    previous_date = fields.Datetime(related="previous_id.approved_at")
-    previous_reviewer = fields.Many2one(related="previous_id.approved_by")
+    previous_cost = fields.Float("Previous approved cost", related="previous_id.known_cost", aggregator=None, compute_sudo=False)
+    previous_plan = fields.Float("Previous comparable estimate", related="previous_id.comparable", aggregator=None, compute_sudo=False)
+    previous_unit = fields.Float("Previous unit cost", related="previous_id.actual_unit", aggregator=None, compute_sudo=False)
+    previous_date = fields.Datetime("Previous approval date", related="previous_id.approved_at", compute_sudo=False)
+    previous_reviewer = fields.Many2one("res.users", "Previous reviewer", related="previous_id.approved_by", compute_sudo=False)
     submitted_at = fields.Datetime(compute="_review_info")
     submitted_by = fields.Many2one("res.users", compute="_review_info")
     checked_at = fields.Datetime(compute="_review_info")
@@ -99,7 +99,7 @@ class Reporting(models.Model):
             "quality",
         }:
             raise ValidationError("Invalid filters.")
-        cid = filters.get("company") or self.env.company.id
+        cid = filters.get("company", self.env.company.id)
         if type(cid) != int or cid not in self.env.companies.ids:
             raise AccessError("Company unavailable.")
         company = self.env["res.company"].browse(cid)

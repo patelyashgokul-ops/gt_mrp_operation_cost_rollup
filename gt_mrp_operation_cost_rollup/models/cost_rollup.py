@@ -27,6 +27,14 @@ class Frozen(models.AbstractModel):
     def unlink(self):
         raise AccessError('Frozen estimate.')
 
+    def export_data(self, fields_to_export):
+        self.check_access('read')
+        if self._name == 'gt.mrp.cost.rollup':
+            self._guard_reporting()
+        elif 'rollup_id' in self._fields:
+            self.rollup_id._guard_reporting()
+        return super().export_data(fields_to_export)
+
 
 class Rollup(models.Model):
     _name = 'gt.mrp.cost.rollup'
