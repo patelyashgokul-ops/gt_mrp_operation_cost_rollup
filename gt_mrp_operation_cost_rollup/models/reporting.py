@@ -14,15 +14,15 @@ def ratio(value, denominator):
 def totals(rows):
     plan = sum(r.comparable for r in rows)
     actual = sum(r.known_cost for r in rows)
-    return dict(
-        original=sum(r.amount for r in rows),
-        plan=plan,
-        actual=actual,
-        net=actual - plan,
-        percent=ratio(100 * (actual - plan), plan),
-        plus=sum(max(0, r.variance) for r in rows),
-        minus=sum(min(0, r.variance) for r in rows),
-    )
+    return {
+        "original": sum(r.amount for r in rows),
+        "plan": plan,
+        "actual": actual,
+        "net": actual - plan,
+        "percent": ratio(100 * (actual - plan), plan),
+        "plus": sum(max(0, r.variance) for r in rows),
+        "minus": sum(min(0, r.variance) for r in rows),
+    }
 
 
 def bucket(label, rows, **values):
@@ -36,11 +36,33 @@ class Reporting(models.Model):
     production_end = fields.Datetime(
         compute="_capture_end", store=True, index=True, recursive=True
     )
-    previous_cost = fields.Float("Previous approved cost", related="previous_id.known_cost", aggregator=None, compute_sudo=False)
-    previous_plan = fields.Float("Previous comparable estimate", related="previous_id.comparable", aggregator=None, compute_sudo=False)
-    previous_unit = fields.Float("Previous unit cost", related="previous_id.actual_unit", aggregator=None, compute_sudo=False)
-    previous_date = fields.Datetime("Previous approval date", related="previous_id.approved_at", compute_sudo=False)
-    previous_reviewer = fields.Many2one("res.users", "Previous reviewer", related="previous_id.approved_by", compute_sudo=False)
+    previous_cost = fields.Float(
+        "Previous approved cost",
+        related="previous_id.known_cost",
+        aggregator=None,
+        compute_sudo=False,
+    )
+    previous_plan = fields.Float(
+        "Previous comparable estimate",
+        related="previous_id.comparable",
+        aggregator=None,
+        compute_sudo=False,
+    )
+    previous_unit = fields.Float(
+        "Previous unit cost",
+        related="previous_id.actual_unit",
+        aggregator=None,
+        compute_sudo=False,
+    )
+    previous_date = fields.Datetime(
+        "Previous approval date", related="previous_id.approved_at", compute_sudo=False
+    )
+    previous_reviewer = fields.Many2one(
+        "res.users",
+        "Previous reviewer",
+        related="previous_id.approved_by",
+        compute_sudo=False,
+    )
     submitted_at = fields.Datetime(compute="_review_info")
     submitted_by = fields.Many2one("res.users", compute="_review_info")
     checked_at = fields.Datetime(compute="_review_info")
@@ -169,11 +191,13 @@ class Reporting(models.Model):
         ]
         for q in ("verified", "estimated"):
             queues.append(
-                bucket("Approved · " + q, approved.filtered(lambda r: r.quality == q))
+                bucket(
+                    "Approved · " + q, approved.filtered(lambda r, q=q: r.quality == q)
+                )
             )
         for q in ("incomplete", "unsupported", "provisional", "verified", "estimated"):
             queues.append(
-                bucket("Working · " + q, work.filtered(lambda r: r.quality == q))
+                bucket("Working · " + q, work.filtered(lambda r, q=q: r.quality == q))
             )
         dates = {
             r.id: fields.Datetime.context_timestamp(self, r.production_end).date()
@@ -334,7 +358,7 @@ class Reporting(models.Model):
                 (center.display_name or "Unknown") + " · " + (mode or "unplanned"), rows
             )
             for cat in ("Machine", "Labour"):
-                detail = rows.filtered(lambda l: l.category == cat and l.split)
+                detail = rows.filtered(lambda l, cat=cat: l.category == cat and l.split)
                 row[cat] = (
                     [sum(detail.mapped(k)) for k in ("planned_qty", "actual_qty")]
                     if detail
@@ -345,31 +369,31 @@ class Reporting(models.Model):
         def choices(records):
             return [[r.id, r.display_name] for r in records.sorted("display_name")]
 
-        return dict(
-            company=cid,
-            companies=choices(self.env.companies),
-            currency=company.currency_id.id,
-            code=company.currency_id.name,
-            products=choices(products),
-            centers=choices(centers),
-            queues=queues,
-            preview=preview,
-            trend=trend,
-            productRows=product_rows,
-            centerRows=center_rows,
-            operations=sorted(operations, key=lambda r: -r["value"]),
-            drivers=drivers,
-            composition=composition,
-            allOps=bucket("Conversion analysis", ops),
-            allLines=bucket("Variance categories", lines),
-            positive=bucket(
+        return {
+            "company": cid,
+            "companies": choices(self.env.companies),
+            "currency": company.currency_id.id,
+            "code": company.currency_id.name,
+            "products": choices(products),
+            "centers": choices(centers),
+            "queues": queues,
+            "preview": preview,
+            "trend": trend,
+            "productRows": product_rows,
+            "centerRows": center_rows,
+            "operations": sorted(operations, key=lambda r: -r["value"]),
+            "drivers": drivers,
+            "composition": composition,
+            "allOps": bucket("Conversion analysis", ops),
+            "allLines": bucket("Variance categories", lines),
+            "positive": bucket(
                 "Gross unfavorable", eligible.filtered(lambda r: r.variance > 0)
             ),
-            negative=bucket(
+            "negative": bucket(
                 "Gross favorable", eligible.filtered(lambda r: r.variance < 0)
             ),
-            financial=bucket("Effective approvals", eligible, **totals(eligible)),
-        )
+            "financial": bucket("Effective approvals", eligible, **totals(eligible)),
+        }
 
 
 OPEN = [("status", "in", ["open", "assigned", "reopened"])]
@@ -386,7 +410,7 @@ class CostReport(models.AbstractModel):
         if docs.exists() != docs:
             raise AccessError("Report unavailable.")
         docs._guard_reporting()
-        return dict(docs=docs, doc_ids=docids, doc_model=docs._name)
+        return {"docs": docs, "doc_ids": docids, "doc_model": docs._name}
 
 
 class VarianceReport(models.AbstractModel):

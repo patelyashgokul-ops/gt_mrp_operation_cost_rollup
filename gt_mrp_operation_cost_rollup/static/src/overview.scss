@@ -14,9 +14,10 @@
         display: grid;
         gap: 0 14px;
     }
-    .gt_filters {grid-template-columns: repeat(auto-fit,minmax(min(165px,100%),1fr)); row-gap: 10px;}
+    .gt_filters {grid-template-columns: repeat(auto-fit,minmax(165px,1fr)); row-gap: 10px;}
     .gt_filters label {min-width: 0;}
-    .gt_charts {grid-template-columns: repeat(auto-fit,minmax(min(450px,100%),1fr));}
+    .gt_charts {grid-template-columns: repeat(2,minmax(0,1fr));}
+    @media(max-width: 980px) { .gt_charts {grid-template-columns: 100%;} }
     .gt_cards {grid-template-columns: repeat(4,minmax(0,1fr));}
     @media(max-width: 960px) { .gt_cards {grid-template-columns: repeat(2,minmax(0,1fr));} }
     @media(max-width: 480px) { .gt_cards {grid-template-columns: 100%;} }

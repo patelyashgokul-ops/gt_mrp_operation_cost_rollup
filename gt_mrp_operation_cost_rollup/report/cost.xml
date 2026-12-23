@@ -40,17 +40,17 @@ Baseline <span t-field="o.captured"/> · Completed <span t-field="o.production_e
 <t t-if="not variance">
 <h5>Material consumption</h5>
 <table class="table table-sm"><thead><tr><th>Material / source</th><th>Quantity</th><th>Rate</th><th>Cost</th><th>Basis</th></tr></thead>
-<tbody><tr t-foreach="o.actual_material_ids" t-as="l"><td><span t-field="l.product_id"/> · <span t-field="l.identity"/></td><td t-field="l.quantity"/><td t-field="l.rate"/><td t-field="l.amount"/><td t-field="l.origin"/></tr></tbody></table>
+<tbody><tr t-foreach="o.actual_material_ids" t-as="l"><td><span t-field="l.product_id"/> · <span t-field="l.identity"/></td><td><span t-field="l.quantity"/></td><td><span t-field="l.rate"/></td><td><span t-field="l.amount"/></td><td><span t-field="l.origin"/></td></tr></tbody></table>
 <h5>Operation conversion · excludes material</h5>
 <table class="table table-sm"><thead><tr><th>Work order / center</th><th>Plan min</th><th>Min</th><th>Machine</th><th>Labour</th><th>Overhead</th><th>Native</th><th>Conversion</th></tr></thead>
 <tbody><tr t-foreach="o.actual_operation_ids" t-as="l"><td><span t-field="l.workorder_id"/> · <span t-field="l.workcenter_id"/></td>
-<td t-field="l.plan_id.minutes"/><td t-field="l.minutes"/><td t-field="l.machine_cost"/><td t-field="l.labour_cost"/><td t-field="l.overhead_cost"/><td t-field="l.native_cost"/><td t-field="l.conversion"/></tr></tbody></table>
+<td><span t-field="l.planned"/></td><td><span t-field="l.minutes"/></td><td><span t-field="l.machine_cost"/></td><td><span t-field="l.labour_cost"/></td><td><span t-field="l.overhead_cost"/></td><td><span t-field="l.native_cost"/></td><td><span t-field="l.conversion"/></td></tr></tbody></table>
 <h5>Overhead allocation</h5>
 <p t-foreach="o.actual_overhead_ids" t-as="l"><span t-field="l.identity"/> · <span t-field="l.basis"/> · Rate <span t-field="l.rate"/> · Applied <span t-field="l.amount"/> · <span t-field="l.notes"/></p>
 </t>
 <h5>Comparable cost and variance drivers</h5>
 <table class="table table-sm"><thead><tr><th>Driver / source</th><th>Plan</th><th>Cost</th><th>Delta</th><th>Quantity / time</th><th>Price / rate</th></tr></thead>
-<tbody><tr t-foreach="o.variance_ids" t-as="l"><td><span t-field="l.category"/> · <span t-field="l.name"/><div t-if="variance" t-field="l.explanation"/></td><td t-field="l.comparable"/><td t-field="l.actual"/><td t-field="l.difference"/><td><t t-if="l.split"><span t-field="l.planned_qty"/> → <span t-field="l.actual_qty"/> (Δ <span t-field="l.base_delta"/>)</t></td><td><span t-if="l.split" t-field="l.rate_delta"/></td></tr></tbody></table>
+<tbody><tr t-foreach="o.variance_ids" t-as="l"><td><span t-field="l.category"/> · <span t-field="l.name"/><div t-if="variance" t-field="l.explanation"/></td><td><span t-field="l.comparable"/></td><td><span t-field="l.actual"/></td><td><span t-field="l.difference"/></td><td><t t-if="l.split"><span t-field="l.planned_qty"/> → <span t-field="l.actual_qty"/> (Δ <span t-field="l.base_delta"/>)</t></td><td><span t-if="l.split" t-field="l.rate_delta"/></td></tr></tbody></table>
 <h5>Reconciliation</h5>
 <p t-if="o.reconciled">Comparable <span t-field="o.comparable"/> + operational variance <span t-field="o.variance"/> = <strong t-field="o.known_cost"/> · Reconciled</p>
 <p t-else="">Incomplete comparison · no final cost available</p>
@@ -61,3 +61,4 @@ Baseline <span t-field="o.captured"/> · Completed <span t-field="o.production_e
 <p t-foreach="o.log_ids.sorted('id')" t-as="l"><span t-field="l.stamp"/> · <span t-field="l.actor"/> · <span t-field="l.name"/> · <span t-field="l.reason"/></p>
 <p>Management costing only · <span t-field="o.company_id"/> · <span t-field="o.name"/></p>
 </div></t></template></odoo>
+

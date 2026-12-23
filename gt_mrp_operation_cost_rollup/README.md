@@ -53,3 +53,27 @@ Submit reconciled costs for review. Managers use Exceptions to assign themselves
 The batch review includes all backorders. On Production & Backorders, use Submit MO for a completed, verified member. A manager can Reject MO or Approve MO with a reason. The permanent member event records its own actual charges, unit cost, output, source evidence and batch baseline reference. It makes no claim about a local planned variance. Local approval never activates the batch. Resolve a pending member decision before batch submission or recalculation. Changed member evidence retires its prior approval on recalculation, even if later corrected back to the old amount. Unchanged approvals remain visible while other members finish. The final consolidated approval requires all members complete. Unsplit orders have individual approval.
 
 Use Check Source Freshness to compare to current evidence on demand. Submitting and approving repeat this check. Failed transitions roll back, including log writes. Use the explicit check to persist a divergence flag. Approved amounts remain frozen. Create Cost Revision on the effective approval and give a reason. Calculate, submit and approve separately. For reporting filter on effective = True, select one company and currency, and use one rollup per production_key. Do not sum revisions, operation cumulative totals or member charges alongside batch totals. Cost permissions cover this add-on only. Administrators with unrestricted SQL and independent native Odoo permissions are outside this boundary.
+
+## Manufacturing Cost Intelligence
+
+This module provides management costing analysis. It does not modify Odoo inventory valuation, post accounting entries or automatically change product costs.
+
+Upgrade the add-on after installing the Community base_report_wkhtmltox engine and making wkhtmltopdf available to the Odoo service. Keep the server report URL reachable from that service. Manufacturing users need Manufacturing Cost Analyst to inspect records and Manufacturing Cost Manager to decide reviews. Export also requires native Odoo export rights.
+
+Open Manufacturing → Cost Control → Cost Overview. Select one active company. The default shows verified approvals in that company's currency. Management estimates are a separate selection. Product limits both financial results and queues. Work center limits only operation and conversion analysis. Batch costs and materials always retain their whole scope. Refresh reads the ledger without checking sources. Run Check Source Freshness on the record for an explicit comparison.
+
+### Periods and revisions
+
+Original batches include the one effective approval per original MO, either a standalone MO or a complete consolidated chain. Unapproved chains contribute nothing. Standalone MOs excludes consolidated approvals. Individual backorder approvals under Production & Backorders and Review History have actual charges but no independent comparable baseline. They never contribute additional financial totals.
+
+Production end is the latest completed member timestamp, interpreted in the user's time zone. The upgrade initializes older snapshots from linked completed orders. A revision inherits the prior production end. A later approval can change an earlier period's figures. This view cannot reconstruct historical as-of balances. The baseline time records confirmation, calculation time records the working calculation and approval time identifies a specific decision. View historical revisions through Revisions. Revision delta compares successive costs. Operational variance compares the selected cost to its comparable plan.
+
+The quality panel and attention list cover all dates for the selected company and product. Working records include drafts through pending decisions. Open issues include assigned and reopened issues. Counts overlap. Staleness belongs to working calculations. Source divergence flags an approved snapshot while keeping its amount. Checked time reflects calculation or the last explicit check. Refresh time only indicates when the dashboard queried the ledger.
+
+### Reading the analyses
+
+Positive net variance is unfavorable. Negative variance is favorable and does not measure cash recovery. Gross values separately sum positive and negative comparisons. Weighted percentage is 100 times total difference divided by total comparable estimate. Product unit costs divide each product's total by completed output converted to a compatible unit. A missing denominator displays N/A.
+
+Select a card or chart row for the matching records. View all opens native analysis. A split variance row contributes its usage and rate differences separately in the chart. Both open the same underlying comparison. The operation ranking groups conversion by operation name and excludes materials and batch overhead. Hours are available for split detailed comparisons only. Native amounts remain a separate component. Use native list export for authorized rows. Avoid adding exported revisions or cumulative operation values.
+
+Print Manufacturing Cost Rollup or Manufacturing Cost Variance Analysis from the selected rollup. Draft, estimated and historical labels describe the selected record. Financial values and decisions come from the stored ledger. Related display names, branding, currency formatting and production status may reflect current master data. The reports do not create persistent PDF attachments.

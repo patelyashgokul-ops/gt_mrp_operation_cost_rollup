@@ -5,9 +5,9 @@ from types import SimpleNamespace
 
 from odoo.exceptions import AccessError, ValidationError
 
+from ..models.reporting import ratio, totals
 from . import test_review
-from .common import CostCase, PREFIX
-from ..models.reporting import totals, ratio
+from .common import PREFIX, CostCase
 
 
 class TestReporting(CostCase):
@@ -17,13 +17,16 @@ class TestReporting(CostCase):
     person = test_review.TestReview.person
     finish = test_review.TestReview.finish
     sample = test_review.TestReview.sample
+    limits = test_review.TestReview.limits
     decide = test_review.TestReview.decide
 
     def overview(self, **kw):
         year = date.today().year
-        filters = dict(
-            start=f"{year}-01-01", end=f"{year}-12-31", product=self.output.id
-        )
+        filters = {
+            "start": f"{year}-01-01",
+            "end": f"{year}-12-31",
+            "product": self.output.id,
+        }
         return (
             self.env["gt.mrp.cost.rollup"]
             .with_user(self.analyst)
@@ -48,19 +51,31 @@ class TestReporting(CostCase):
     def test_access(self):
         with self.assertRaises(AccessError):
             self.env["gt.mrp.cost.rollup"].with_user(self.operator).cost_overview({})
-        for filters in (dict(company=self.other.id), dict(center=self.foreign.id)):
+        for filters in ({"company": self.other.id}, {"center": self.foreign.id}):
             with self.assertRaises(AccessError):
                 self.overview(**filters)
         for filters in (
-            dict(scope="both"),
-            dict(quality="any"),
-            dict(start="bad"),
-            dict(end="1900-01-01"),
-            dict(domain=[]),
+            {"scope": "both"},
+            {"quality": "any"},
+            {"start": "bad"},
+            {"end": "1900-01-01"},
+            {"domain": []},
         ):
             with self.assertRaises(ValidationError):
                 self.overview(**filters)
         self.assertFalse(self.overview()["financial"]["ids"])
+
+    def test_estimated(self):
+        test_review.TestReview.test_f(self)
+        self.assertFalse(self.overview()["financial"]["ids"])
+        data = self.overview(quality="estimated")["financial"]
+        self.assertEqual(data["actual"], 200)
+        content = (
+            self.env["ir.actions.report"]
+            .with_user(self.analyst)
+            ._render_qweb_html(PREFIX + "cost_pdf", data["ids"])[0]
+        )
+        self.assertIn(b"Approved Management Estimate", content)
 
     def test_chain_reporting(self):
         test_review.TestReview.test_chain(self)
@@ -76,6 +91,16 @@ class TestReporting(CostCase):
         if "value" not in self.env["stock.move"]._fields:
             self.skipTest("Optional valuation absent")
         mo, r = self.sample()
+        with self.assertRaises(AccessError):
+            r.with_user(self.operator).export_data(["known_cost"])
+        self.manager.sudo().write({"company_ids": [(4, self.other.id)]})
+        foreign = (
+            self.env["ir.actions.report"]
+            .with_user(self.manager)
+            .with_context(allowed_company_ids=[self.other.id])
+        )
+        with self.assertRaises(AccessError):
+            foreign._render_qweb_html(PREFIX + "cost_pdf", r.ids)
         renderer = self.env["ir.actions.report"].with_user(self.analyst)
 
         def html(key):

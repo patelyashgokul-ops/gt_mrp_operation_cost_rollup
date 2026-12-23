@@ -4,7 +4,14 @@ company_profile,Company profile,gt.mrp.cost.profile,,crud,"[('company_id', 'in',
 read_rate,Cost rate,gt.mrp.cost.rate,group_analyst,r,
 company_rate,Company rate,gt.mrp.cost.rate,,crud,"[('company_id', 'in', company_ids)]"
 read_rollup,Cost rollup,gt.mrp.cost.rollup,group_analyst,r,
-company_rollup,Company rollup,gt.mrp.cost.rollup,,crud,"[('company_id', 'in', company_ids)]"
+company_rollup,Company rollup,gt.mrp.cost.rollup,,crud,"[('company_id', 'in', company_ids), ('production_id', 'any', [('company_id', 'in', company_ids)])]"
+source_0,Production access operation,gt.mrp.cost.operation,,r,"[('rollup_id', 'any', [('company_id', 'in', company_ids)])]"
+source_1,Production access material,gt.mrp.cost.material,,r,"[('rollup_id', 'any', [('company_id', 'in', company_ids)])]"
+source_2,Production access source,gt.mrp.cost.source,,r,"[('rollup_id', 'any', [('company_id', 'in', company_ids)])]"
+source_3,Production access actual,gt.mrp.cost.actual,,r,"[('rollup_id', 'any', [('company_id', 'in', company_ids)])]"
+source_4,Production access variance,gt.mrp.cost.variance,,r,"[('rollup_id', 'any', [('company_id', 'in', company_ids)])]"
+source_5,Production access exception,gt.mrp.cost.exception,,r,"[('rollup_id', 'any', [('company_id', 'in', company_ids)])]"
+source_6,Production access review.log,gt.mrp.cost.review.log,,r,"[('rollup_id', 'any', [('company_id', 'in', company_ids)])]"
 read_operation,Cost operation,gt.mrp.cost.operation,group_analyst,r,
 company_operation,Company operation,gt.mrp.cost.operation,,crud,"[('company_id', 'in', company_ids)]"
 read_material,Cost material,gt.mrp.cost.material,group_analyst,r,
