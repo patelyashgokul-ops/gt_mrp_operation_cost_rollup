@@ -1,4 +1,16 @@
 <odoo>
+ <record id="member_analysis" model="ir.ui.view">
+  <field name="name">Individual backorder charges</field>
+  <field name="model">gt.mrp.cost.actual</field>
+  <field name="arch" type="xml">
+   <list create="0" edit="0" delete="0">
+    <field name="production_id"/><field name="rollup_id"/><field name="company_id"/>
+    <field name="currency_id"/><field name="member_state"/><field name="output"/>
+    <field name="material_cost"/><field name="conversion"/><field name="batch_cost"/>
+    <field name="total" string="Local cost"/><field name="notes"/>
+   </list>
+  </field>
+ </record>
  <record id="overview" model="ir.actions.client">
   <field name="name">Manufacturing Cost Intelligence</field>
   <field name="tag">gt_cost_overview</field>

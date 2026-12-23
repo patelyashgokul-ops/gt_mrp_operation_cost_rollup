@@ -60,12 +60,12 @@
      <div class="table-responsive"><table class="table table-sm text-nowrap"><thead><tr>
       <th t-out="rows_index ? 'Work center / method' : 'Product'"/>
       <t t-if="!rows_index"><th>Category</th><th>Scopes</th><th>Output</th><th>Plan/unit</th><th>Cost/unit</th></t>
-      <t t-else=""><th>Machine h · plan / used</th><th>Person h · plan / used</th></t>
+      <t t-else=""><th>Operations</th><th>Machine h · plan / used</th><th>Person h · plan / used</th></t>
       <th>Comparable</th><th>Cost</th><th>Variance</th><th>%</th>
      </tr></thead><tbody><tr t-foreach="rows" t-as="r" t-key="r_index">
       <td><button class="btn btn-link p-0" t-on-click="() => this.open(r)" t-out="r.label"/></td>
       <t t-if="!rows_index"><td t-out="r.category"/><td t-out="r.ids.length"/><td><t t-out="this.number(r.qty)"/> <t t-out="r.unit"/></td><td t-out="this.money(r.unitPlan)"/><td t-out="this.money(r.unitCost)"/></t>
-      <t t-else=""><td t-foreach="[r.Machine,r.Labour]" t-as="h" t-key="h_index" t-out="h ? h.join(' / ') : 'N/A'"/></t>
+      <t t-else=""><td t-out="r.count"/><td t-foreach="[r.Machine,r.Labour]" t-as="h" t-key="h_index" t-out="h ? this.number(h[0]) + ' / ' + this.number(h[1]) : 'N/A'"/></t>
       <td t-out="this.money(r.plan)"/><td t-out="this.money(r.actual)"/><td t-out="this.money(rows_index ? r.value : r.net)"/><td t-out="this.pct(r.percent)"/>
      </tr></tbody></table></div>
     </section>

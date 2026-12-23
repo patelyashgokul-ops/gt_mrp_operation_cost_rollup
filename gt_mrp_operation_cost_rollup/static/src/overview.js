@@ -105,7 +105,7 @@ class CostOverview extends Component {
     }
     open(row, mode = "list") {
         const types = ["list", "form"];
-        if (row.model !== "gt.mrp.cost.exception") {
+        if (!row.queue && mode !== "form") {
             types.push("pivot","graph");
         }
         const views = [mode,...types.filter(t => t !== mode)].map(t => [false,t]);

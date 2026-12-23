@@ -24,8 +24,8 @@
 <template id="document">
 <t t-set="company" t-value="o.company_id"/>
 <t t-call="web.external_layout">
-<div class="page" style="font-size:12px">
-<style>tr {page-break-inside:avoid} th,td {overflow-wrap:break-word;padding:4px} h5 {page-break-after:avoid;color:#244674} thead {display:table-header-group}</style>
+<div class="page" style="font-size:13px">
+<style>tr, .page p {page-break-inside:avoid} .page table {width:100%} .page th {background:#ebf0f5;color:#153152} .page td {border-bottom:1px solid #dfe6ee} th,td {overflow-wrap:break-word;padding:4px} h5 {page-break-after:avoid;color:#244674} thead {display:table-header-group}</style>
 <h3>Manufacturing Cost <t t-out="'Variance Analysis' if variance else 'Rollup'"/></h3>
 <h5><span t-field="o.name"/> · Revision <span t-field="o.revision"/> ·
 <t t-if="o.review_state=='approved' and not o.effective">Historical revision · </t>
@@ -44,7 +44,7 @@ Baseline <span t-field="o.captured"/> · Completed <span t-field="o.production_e
 <h5>Operation conversion · excludes material</h5>
 <table class="table table-sm"><thead><tr><th>Work order / center</th><th>Plan min</th><th>Min</th><th>Machine</th><th>Labour</th><th>Overhead</th><th>Native</th><th>Conversion</th></tr></thead>
 <tbody><tr t-foreach="o.actual_operation_ids" t-as="l"><td><span t-field="l.workorder_id"/> · <span t-field="l.workcenter_id"/></td>
-<td><span t-field="l.planned"/></td><td><span t-field="l.minutes"/></td><td><span t-field="l.machine_cost"/></td><td><span t-field="l.labour_cost"/></td><td><span t-field="l.overhead_cost"/></td><td><span t-field="l.native_cost"/></td><td><span t-field="l.conversion"/></td></tr></tbody></table>
+<td><span t-field="l.planned"/></td><td><span t-field="l.minutes"/></td><td><span t-if="l.origin == 'detail'" t-field="l.machine_cost"/><t t-else="">—</t></td><td><span t-if="l.origin == 'detail'" t-field="l.labour_cost"/><t t-else="">—</t></td><td><span t-if="l.origin == 'detail'" t-field="l.overhead_cost"/><t t-else="">—</t></td><td><span t-if="l.origin == 'native'" t-field="l.native_cost"/><t t-else="">—</t></td><td><span t-field="l.conversion"/></td></tr></tbody></table>
 <h5>Overhead allocation</h5>
 <p t-foreach="o.actual_overhead_ids" t-as="l"><span t-field="l.identity"/> · <span t-field="l.basis"/> · Rate <span t-field="l.rate"/> · Applied <span t-field="l.amount"/> · <span t-field="l.notes"/></p>
 </t>
@@ -58,7 +58,8 @@ Baseline <span t-field="o.captured"/> · Completed <span t-field="o.production_e
 <h5>Exceptions and review · <span t-field="o.review_state"/></h5>
 <p t-field="o.warnings"/>
 <p t-foreach="o.exception_ids" t-as="l"><strong t-field="l.category"/> · <span t-field="l.severity"/> <b t-if="l.blocking">Blocking</b> · <span t-field="l.description"/> · Impact <span t-field="l.difference"/> · <span t-field="l.status"/> · <span t-field="l.reason"/></p>
-<p t-foreach="o.log_ids.sorted('id')" t-as="l"><span t-field="l.stamp"/> · <span t-field="l.actor"/> · <span t-field="l.name"/> · <span t-field="l.reason"/></p>
+<p style="margin-bottom:3px" t-foreach="o.log_ids.sorted('id')" t-as="l"><span t-field="l.stamp"/> · <span t-field="l.actor"/> · <span t-field="l.name"/> · <span t-field="l.reason"/></p>
 <p>Management costing only · <span t-field="o.company_id"/> · <span t-field="o.name"/></p>
 </div></t></template></odoo>
+
 

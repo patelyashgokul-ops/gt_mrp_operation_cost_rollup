@@ -199,6 +199,18 @@ class Reporting(models.Model):
             queues.append(
                 bucket("Working · " + q, work.filtered(lambda r, q=q: r.quality == q))
             )
+        members = current.filtered(lambda r: r.scope == "batch").actual_order_ids
+        for status in ("pending", "approved"):
+            queues.append(
+                bucket(
+                    "Local MO · " + status,
+                    members.filtered(
+                        lambda line, status=status: line.member_state == status
+                    ),
+                )
+            )
+        for queue in queues:
+            queue["queue"] = True
         dates = {
             r.id: fields.Datetime.context_timestamp(self, r.production_end).date()
             for r in approved
@@ -356,6 +368,9 @@ class Reporting(models.Model):
         ).items():
             row = conversion(
                 (center.display_name or "Unknown") + " · " + (mode or "unplanned"), rows
+            )
+            row["count"] = len(rows.operation_id) + len(
+                rows.filtered(lambda line: not line.operation_id)
             )
             for cat in ("Machine", "Labour"):
                 detail = rows.filtered(lambda l, cat=cat: l.category == cat and l.split)
