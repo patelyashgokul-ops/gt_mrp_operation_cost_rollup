@@ -8,7 +8,7 @@
  <field name="group_ids" eval="[(4,ref('group_analyst'))]"/>
 </record>
 <template id="cost_pdf"><t t-call="web.html_container"><t t-foreach="docs" t-as="o">
- <t t-call="gt_mrp_operation_cost_rollup.document"><t t-set="variance" t-value="False"/></t>
+ <t t-call="gt_mrp_operation_cost_rollup.document"/>
 </t></t></template>
 <record id="print_variance" model="ir.actions.report">
  <field name="name">Manufacturing Cost Variance Analysis</field>
@@ -19,7 +19,7 @@
  <field name="group_ids" eval="[(4,ref('group_analyst'))]"/>
 </record>
 <template id="variance_pdf"><t t-call="web.html_container"><t t-foreach="docs" t-as="o">
- <t t-call="gt_mrp_operation_cost_rollup.document"><t t-set="variance" t-value="True"/></t>
+ <t t-call="gt_mrp_operation_cost_rollup.document"/>
 </t></t></template>
 <template id="document">
 <t t-set="company" t-value="o.company_id"/>
@@ -61,5 +61,6 @@ Baseline <span t-field="o.captured"/> · Completed <span t-field="o.production_e
 <p style="margin-bottom:3px" t-foreach="o.log_ids.sorted('id')" t-as="l"><span t-field="l.stamp"/> · <span t-field="l.actor"/> · <span t-field="l.name"/> · <span t-field="l.reason"/></p>
 <p>Management costing only · <span t-field="o.company_id"/> · <span t-field="o.name"/></p>
 </div></t></template></odoo>
+
 
 

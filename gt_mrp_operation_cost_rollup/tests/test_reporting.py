@@ -301,6 +301,9 @@ class TestReporting(CostCase):
             self.assertAlmostEqual(sum(x["value"] for x in result[key]), target)
         for key in ("variance", "cost"):
             content = html(key)
+            self.assertEqual("Variance Analysis" in content, key == "variance")
+            self.assertEqual("Material consumption" in content, key == "cost")
+            self.assertNotIn(">999.0<", content)
             for label in ("Approved Verified Actual", "840.00", "900.00", "60.00"):
                 self.assertIn(label, content)
             with self.assertRaises(AccessError):
@@ -340,3 +343,4 @@ class TestReporting(CostCase):
             self.env.cr.sql_log_count - count,
             perf_counter() - start,
         )
+
