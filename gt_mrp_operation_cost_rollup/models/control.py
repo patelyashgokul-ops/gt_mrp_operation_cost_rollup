@@ -104,7 +104,7 @@ class Detail(models.AbstractModel):
         PREFIX + "rollup", required=True, index=True, ondelete="restrict"
     )
     production_id = fields.Many2one(related="rollup_id.production_id", store=True)
-    revision = fields.Integer(related="rollup_id.revision")
+    revision = fields.Integer(related="rollup_id.revision", aggregator=None)
     scope = fields.Selection(related="rollup_id.scope")
     fingerprint = fields.Char(index=True)
     name = fields.Char(required=True)
@@ -120,9 +120,9 @@ class Variance(models.Model):
     material_id = fields.Many2one(PREFIX + "material")
     workcenter_id = fields.Many2one("mrp.workcenter")
     product_id = fields.Many2one("product.product")
-    comparable = fields.Float(aggregator=None)
-    actual = fields.Float(aggregator=None)
-    difference = fields.Float(aggregator=None)
+    comparable = fields.Float(aggregator="sum")
+    actual = fields.Float(aggregator="sum")
+    difference = fields.Float(aggregator="sum")
     percentage = fields.Char()
     planned_qty = fields.Float(aggregator=None)
     actual_qty = fields.Float(aggregator=None)
@@ -147,8 +147,8 @@ class ExceptionRecord(models.Model):
     severity = fields.Selection([("warning", "Warning"), ("critical", "Critical")])
     blocking = fields.Boolean()
     description = fields.Text()
-    actual = fields.Float(aggregator=None)
-    difference = fields.Float(aggregator=None)
+    actual = fields.Float(aggregator="sum")
+    difference = fields.Float(aggregator="sum")
     status = fields.Selection(
         [
             (k, k.title())

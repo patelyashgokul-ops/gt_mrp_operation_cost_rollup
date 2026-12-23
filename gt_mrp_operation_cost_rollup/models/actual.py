@@ -144,11 +144,11 @@ class Actual(models.Model):
         ]
     )
     warnings = fields.Text()
-    unresolved = fields.Integer()
+    unresolved = fields.Integer(aggregator=None)
     wip = fields.Boolean("WIP allocation unresolved")
     has_unit = fields.Boolean()
     has_estimates = fields.Boolean()
-    known_cost = fields.Float(aggregator=None)
+    known_cost = fields.Float(aggregator="sum")
     verified_cost = fields.Float(aggregator=None)
     estimated_cost = fields.Float(aggregator=None)
     actual_material = fields.Float("Material subtotal", aggregator=None)

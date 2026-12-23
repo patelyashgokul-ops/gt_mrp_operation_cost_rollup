@@ -23,7 +23,7 @@ class Review(models.Model):
     )
     previous_id = fields.Many2one(PREFIX + "rollup", ondelete="restrict")
     planned_batch = fields.Float(aggregator=None)
-    output_factor = fields.Float()
+    output_factor = fields.Float(aggregator=None)
     review_state = fields.Selection(
         [
             ("draft", "Draft"),
@@ -40,16 +40,16 @@ class Review(models.Model):
         [("individual", "Individual MO"), ("batch", "Consolidated batch")]
     )
     assessment = fields.Json()
-    comparable = fields.Float(aggregator=None)
+    comparable = fields.Float(aggregator="sum")
     comparable_unit = fields.Float(aggregator=None)
     unit_variance = fields.Float(aggregator=None)
     volume_effect = fields.Float(aggregator=None)
-    variance = fields.Float("Operational variance", aggregator=None)
+    variance = fields.Float("Operational variance", aggregator="sum")
     percentage = fields.Char()
     reconciled = fields.Boolean()
     stale = fields.Boolean()
-    source_sequence = fields.Integer()
-    decision_sequence = fields.Integer()
+    source_sequence = fields.Integer(aggregator=None)
+    decision_sequence = fields.Integer(aggregator=None)
 
     def _signal_evidence(self):
         # Parent updates make concurrent insertions visible to repeatable-read approval locks.

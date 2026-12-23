@@ -1,4 +1,4 @@
-from collections import defaultdict
+
 from datetime import date
 
 from odoo import api, fields, models
@@ -29,7 +29,7 @@ class Reporting(models.Model):
     _inherit = PREFIX+"rollup"
 
     # Only calculation triggers capture. Editing an MO cannot shift a historical period.
-    production_end = fields.Datetime(compute="_capture_end",store=True,index=True)
+    production_end = fields.Datetime(compute="_capture_end",store=True,index=True,recursive=True)
     previous_cost = fields.Float(related="previous_id.known_cost", aggregator=None)
     previous_plan = fields.Float(related="previous_id.comparable", aggregator=None)
     previous_unit = fields.Float(related="previous_id.actual_unit", aggregator=None)
@@ -54,7 +54,7 @@ class Reporting(models.Model):
             events = r.log_ids.sorted("id")
             submitted = events.filtered(lambda e:e.name=="Review submitted")[-1:]
             checked = events.filtered(lambda e:e.name in ("Inputs checked","Stale calculation"))[-1:]
-            r.checked_at = max(checked.stamp or r.calculated_at or fields.Datetime.now(),r.calculated_at) if r.calculated_at else False
+            r.checked_at = max(checked.stamp or r.calculated_at,r.calculated_at) if r.calculated_at else False
             r.submitted_at = submitted.stamp
             r.submitted_by = submitted.actor
             r.open_issues = len(r.exception_ids.filtered_domain(OPEN))
@@ -192,3 +192,4 @@ class VarianceReport(models.AbstractModel):
     _name="report.gt_mrp_operation_cost_rollup.variance_pdf"
     _inherit="report.gt_mrp_operation_cost_rollup.cost_pdf"
     _description="Manufacturing variance report"
+
