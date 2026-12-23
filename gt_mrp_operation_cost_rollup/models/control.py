@@ -179,6 +179,7 @@ class Log(models.Model):
     _inherit = PREFIX + "review.detail"
     _description = "Cost review event"
     _order = "id desc"
+    member_key = fields.Char(index=True)
     local_production_id = fields.Many2one("mrp.production")
     actor = fields.Many2one("res.users", required=True, ondelete="restrict")
     stamp = fields.Datetime(default=fields.Datetime.now)
@@ -197,7 +198,14 @@ class Decision(models.TransientModel):
     decision = fields.Selection(
         [
             (k, k.title())
-            for k in ("reject", "approve", "revise", "acknowledge", "local")
+            for k in (
+                "reject",
+                "approve",
+                "revise",
+                "acknowledge",
+                "local",
+                "reject_member",
+            )
         ],
         required=True,
     )
@@ -206,6 +214,6 @@ class Decision(models.TransientModel):
     def action_confirm(self):
         self.ensure_one()
         self.check_access("read")
-        if self.decision == "local":
-            return self.rollup_id._decide("local", self.reason, self.order_id)
+        if self.decision in ("local", "reject_member"):
+            return self.rollup_id._decide(self.decision, self.reason, self.order_id)
         return self.rollup_id._decide(self.decision, self.reason, self.exception_id)

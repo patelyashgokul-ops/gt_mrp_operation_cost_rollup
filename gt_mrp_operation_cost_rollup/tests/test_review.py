@@ -245,12 +245,25 @@ class TestReview(CostCase):
                 self.assertFalse(r.reconciled)
                 if not r.has_estimates:
                     order = r.actual_order_ids[0]
+                    with self.assertRaises(ValidationError):
+                        r.with_user(self.manager)._decide("local", "Premature", order)
+                    order.action_submit_member()
+                    with self.assertRaises(AccessError):
+                        r._decide("local", "Unauthorized", order)
+                    r.with_user(self.manager)._decide(
+                        "reject_member", "Verify member", order
+                    )
+                    order.action_submit_member()
                     r.with_user(self.manager)._decide(
                         "local", "Signed local charges", order
                     )
+                    self.assertEqual(order.member_state, "approved")
                     self.assertFalse(r.effective)
                     self.assertEqual(
-                        r.log_ids.filtered("local_production_id").evidence["total"], 640
+                        r.log_ids.filtered(
+                            lambda x: x.name == "Local MO approved"
+                        ).evidence["total"],
+                        640,
                     )
                 with self.assertRaises(ValidationError):
                     r.action_submit()
@@ -260,6 +273,10 @@ class TestReview(CostCase):
             r.exception_ids.mapped("name"),
         )
         if not r.has_estimates:
+            self.assertEqual(r.actual_order_ids[0].member_state, "approved")
+            local = r.log_ids.filtered(lambda x: x.name == "Local MO approved")
+            self.assertTrue(local.evidence["snapshot"])
+            self.assertAlmostEqual(local.evidence["unit_cost"], 640 / 60)
             r.action_submit()
             self.decide(r)
             self.assertTrue(r.effective)
@@ -562,4 +579,3 @@ class TestReview(CostCase):
             r.action_submit()
             self.decide(r)
             self.assertEqual(r.classification, "Approved Management Estimate")
-

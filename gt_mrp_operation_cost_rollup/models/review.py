@@ -1,3 +1,5 @@
+import json
+
 from odoo import fields, models
 from odoo.exceptions import AccessError, ValidationError
 
@@ -46,7 +48,19 @@ class Review(models.Model):
     percentage = fields.Char()
     reconciled = fields.Boolean()
     stale = fields.Boolean()
+    source_sequence = fields.Integer()
     decision_sequence = fields.Integer()
+
+    def _signal_evidence(self):
+        # Parent updates make concurrent insertions visible to repeatable-read approval locks.
+        if self:
+            self.flush_recordset(["source_sequence"])
+            self.env.cr.execute(
+                "UPDATE gt_mrp_cost_rollup SET source_sequence=COALESCE(source_sequence,0)+1 WHERE id IN %s",
+                [tuple(self.ids)],
+            )
+            self.invalidate_recordset(["source_sequence"])
+
     effective = fields.Boolean(index=True)
     approved_by = fields.Many2one("res.users", ondelete="restrict")
     approved_at = fields.Datetime()
@@ -238,7 +252,7 @@ class Review(models.Model):
         )
 
     def _decide(self, action, reason="", issue=None):
-        roll = self._authorise(action not in ("submit", "check"))
+        roll = self._authorise(action not in ("submit", "check", "submit_member"))
         with self.env.cr.savepoint():
             roll._lock_review()
             return roll._apply(
@@ -251,6 +265,8 @@ class Review(models.Model):
         state = self.review_state
         allowed = {
             "local": ["calculated"],
+            "reject_member": ["calculated"],
+            "submit_member": ["calculated"],
             "submit": ["calculated"],
             "reject": ["pending"],
             "approve": ["pending"],
@@ -261,7 +277,8 @@ class Review(models.Model):
         if action != "check" and state not in allowed.get(action, []):
             raise ValidationError("Invalid review transition.")
         if (
-            action in ("reject", "revise", "acknowledge", "approve", "local")
+            action
+            in ("reject", "revise", "acknowledge", "approve", "local", "reject_member")
             and not reason
         ):
             raise ValidationError("Document the decision first.")
@@ -275,8 +292,8 @@ class Review(models.Model):
             return {"type": "ir.actions.client", "tag": "reload"}
         if action == "revise":
             return self._revision(reason)
-        if action == "local":
-            self._review_member(chain, issue, reason)
+        if action in ("local", "submit_member", "reject_member"):
+            self._review_member(chain, issue, reason, action)
         elif action == "reject":
             self._transition("rejected", "Cost rejected", reason)
         elif action in ("assign", "acknowledge"):
@@ -330,47 +347,99 @@ class Review(models.Model):
                     raise ValidationError(
                         "Resolve scope and reconciliation before submission."
                     )
+                if any(row.member_state == "pending" for row in self.actual_order_ids):
+                    raise ValidationError("Decide pending member submissions first.")
                 self._transition("pending", "Review submitted")
             else:
                 self._approve(reason)
         return {"type": "ir.actions.client", "tag": "reload"}
 
-    def _review_member(self, chain, order, reason):
+    def _review_member(self, chain, order, reason, action):
         if (
             not order
             or order not in self.actual_order_ids
             or self.scope != "batch"
-            or self.stale
+            or not order.member_key
         ):
             raise ValidationError("Select a calculated batch member.")
-        if not self._check_snapshot(chain, True):
-            raise ValidationError("Recalculate before local review.")
+        before = order.member_state
+        after = {
+            "submit_member": "pending",
+            "local": "approved",
+            "reject_member": "rejected",
+        }[action]
+        if (
+            before not in ("draft", "rejected")
+            if after == "pending"
+            else before != "pending"
+        ):
+            raise ValidationError("Invalid member review transition.")
         member = order.production_id
         rows = self.actual_ids.filtered(lambda x: x.production_id == member)
-        if (
-            member.state != "done"
-            or order.output <= 0
-            or any(x.issue or x.estimated for x in rows)
-            or self.log_ids.filtered(
-                lambda x: (
-                    x.local_production_id == member
-                    and x.fingerprint == self.inputs_hash
+        if after != "rejected":
+            if self.stale or not self._check_snapshot(chain, True):
+                raise ValidationError("Recalculate before local review.")
+            if (
+                not self.complete
+                or member.state != "done"
+                or order.output <= 0
+                or any(
+                    (
+                        x.issue
+                        and not (x == order and x.issue == "WIP allocation unresolved")
+                    )
+                    or x.estimated
+                    or (x.component == "operation" and x.payload["state"] != "done")
+                    for x in rows
                 )
+            ):
+                raise ValidationError(
+                    "A completed member with verified sources is required."
+                )
+            charges = sum(
+                x.amount
+                for x in rows
+                if x.component == "material"
+                or (x.component == "overhead" and x.basis == "batch")
             )
-        ):
-            raise ValidationError(
-                "Select a completed verified member awaiting local review."
-            )
-        update(self, decision_sequence=self.decision_sequence + 1)
-        self._event(
-            "Local MO costs reviewed",
-            reason,
-            local_production_id=member.id,
+            charges += sum(x.conversion for x in rows if x.component == "operation")
+            if not self.currency_id.is_zero(charges - order.total):
+                raise ValidationError("Member costs do not reconcile.")
+        # Never link the permanent evidence to replaceable calculation lines.
+        keys = [
+            k
+            for k, f in rows._fields.items()
+            if f.store and k not in ("id", "cumulative")
+        ]
+        snapshot = rows.read(keys, load=None) if after == "approved" else []
+        evidence = dict(
             production=member.id,
             output=order.output,
             total=order.total,
+            unit_cost=order.total / order.output if order.output else None,
+            baseline=self.fingerprint,
+            scope="member",
             sources=rows.mapped("fingerprint"),
+            snapshot=json.loads(json.dumps(snapshot, default=str)),
         )
+        update(self, decision_sequence=self.decision_sequence + 1)
+        self._insert(
+            "review.log",
+            [
+                dict(
+                    name="Local MO " + after,
+                    actor=self.env.uid,
+                    reason=reason,
+                    local_production_id=member.id,
+                    member_key=order.member_key,
+                    previous=before,
+                    resulting=after,
+                    fingerprint=self.inputs_hash,
+                    evidence=evidence,
+                )
+            ],
+        )
+        order.invalidate_recordset(["member_state"])
 
     def _approve(self, reason):
         active = self.exception_ids.filtered(lambda e: e.status != "resolved")

@@ -36,6 +36,7 @@ class Policy(models.Model):
                 or rec.batch_fee < 0
             ):
                 raise ValidationError("Check batch fee and company.")
+        records.rollup_id._signal_evidence()
         return records
 
     def write(self, vals):
@@ -113,13 +114,21 @@ class Labour(models.Model):
                 ]
             ):
                 raise ValidationError("Overlapping operator evidence.")
+        records._notify_rollups()
         return records
+
+    def _notify_rollups(self):
+        orders = self.production_id.sudo()
+        members = orders | orders.production_group_id.production_ids
+        members.gt_cost_ids.filtered(lambda r: r.kind == "original")._signal_evidence()
 
     def write(self, vals):
         require_manager(self.env)
         if vals != {"voided": True} or any(self.mapped("voided")):
             raise AccessError("Void once and record a replacement.")
-        return super().write({"voided": True})
+        result = super().write({"voided": True})
+        self._notify_rollups()
+        return result
 
     def action_void(self):
         return self.write({"voided": True})

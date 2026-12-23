@@ -1,6 +1,6 @@
 import json
 
-from odoo import fields, models
+from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 from .cost_profile import ANALYST
@@ -54,6 +54,38 @@ class Line(models.Model):
     output = fields.Float(aggregator=None)
     material_cost = fields.Float(aggregator=None)
     batch_cost = fields.Float(aggregator=None)
+
+    member_key = fields.Char(index=True)
+    member_state = fields.Selection(
+        [
+            ("draft", "Ready"),
+            ("pending", "Submitted"),
+            ("approved", "Approved"),
+            ("rejected", "Rejected"),
+        ],
+        compute="_member_state",
+    )
+
+    @api.depends("member_key", "rollup_id.log_ids")
+    def _member_state(self):
+        latest = {}
+        for event in self.rollup_id.log_ids.sorted("id"):
+            if event.member_key:
+                latest[event.rollup_id.id, event.member_key] = event.resulting
+        for row in self:
+            row.member_state = latest.get((row.rollup_id.id, row.member_key), "draft")
+
+    def action_submit_member(self):
+        self.ensure_one()
+        self.check_access("read")
+        return self.rollup_id._decide("submit_member", "", self)
+
+    def action_reject_member(self):
+        self.ensure_one()
+        self.check_access("read")
+        dialog = self.rollup_id._dialog("reject_member")
+        dialog["context"]["default_order_id"] = self.id
+        return dialog
 
     def action_local_review(self):
         self.ensure_one()
@@ -149,6 +181,10 @@ class Actual(models.Model):
         with self.env.cr.savepoint():
             roll = self.with_context({}, allowed_company_ids=[self.company_id.id])
             roll._lock_review()
+            if any(row.member_state == "pending" for row in roll.actual_order_ids):
+                raise ValidationError(
+                    "Reject pending member submissions before recalculating."
+                )
             if roll.review_state in ("approved", "pending"):
                 raise ValidationError(
                     "Reject pending reviews or create a revision after approval."
@@ -181,7 +217,24 @@ class Actual(models.Model):
         lines = self.actual_ids
         super(Frozen, lines).unlink()
         records = []
+        # Scope the approval to this member's source inputs, excluding chain display totals.
+        members = {}
         for row in rows:
+            members.setdefault(row["production_id"], []).append(
+                {
+                    k: v
+                    for k, v in row.items()
+                    if k not in ("source_date", "unit", "cumulative")
+                }
+            )
+        for row in rows:
+            if row["component"] == "order":
+                row = dict(
+                    row,
+                    member_key=digest(
+                        [self.fingerprint, members[row["production_id"]]]
+                    ),
+                )
             records.append(
                 dict(
                     row,

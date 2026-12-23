@@ -115,7 +115,10 @@
               <field name="origin"/>
               <field name="quantity"/>
               <field name="unit"/>
-              <button type="object" name="action_local_review" groups="gt_mrp_operation_cost_rollup.group_manager" string="Review MO" invisible="parent.scope != 'batch' or parent.review_state != 'calculated' or origin != 'done' or issue"/>
+              <field name="member_state" column_invisible="parent.scope != 'batch'"/>
+              <button type="object" name="action_submit_member" string="Submit MO" invisible="parent.scope != 'batch' or parent.review_state != 'calculated' or origin != 'done' or member_state in ['approved','pending']"/>
+              <button type="object" name="action_local_review" groups="gt_mrp_operation_cost_rollup.group_manager" string="Approve MO" invisible="parent.review_state != 'calculated' or member_state != 'pending'"/>
+              <button type="object" name="action_reject_member" groups="gt_mrp_operation_cost_rollup.group_manager" string="Reject MO" invisible="parent.review_state != 'calculated' or member_state != 'pending'"/>
                 <field name="output" string="Output in original unit"/>
               <field name="material_cost" widget="monetary"/>
               <field name="conversion" widget="monetary"/>
