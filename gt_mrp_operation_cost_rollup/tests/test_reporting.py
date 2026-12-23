@@ -237,6 +237,62 @@ class TestReporting(CostCase):
                 allowed_company_ids=self.env.company.ids
             ).export_data(["known_cost"])
 
+    def test_order_overhead_attribution(self):
+        if "value" not in self.env["stock.move"]._fields:
+            self.skipTest("Optional valuation absent")
+        self.limits(planned_batch=40)
+        self.rate(fixed=0).action_approve()
+        self.centers[1].costs_hour = 60
+        self.bom.operation_ids[1].time_cycle_manual = 120
+        mo, r = self.start(batch_fee=40)
+        self.finish(mo)
+        for workorder, minutes in zip(mo.workorder_ids, (60, 180, 60)):
+            self.timer(workorder, minutes=minutes)
+        for person in ("a", "b"):
+            self.person(mo.workorder_ids[-1], person)
+        r.action_calculate_actual()
+        r.action_submit()
+        self.decide(r)
+        self.assertEqual(
+            (r.actual_material, r.actual_batch, r.actual_overhead), (500, 40, 0)
+        )
+        self.assertEqual(
+            sorted(r.actual_operation_ids.mapped("conversion")), [80, 100, 180]
+        )
+        result = self.overview(center=self.centers[1].id)
+        self.assertEqual(result["financial"]["actual"], 900)
+        self.assertEqual([row["actual"] for row in result["centerRows"]], [180])
+        self.assertEqual(sum(row["value"] for row in result["composition"]), 900)
+        self.assertEqual(self.overview(product=self.raw.id)["financial"]["ids"], [])
+        self.assertFalse(
+            self.overview(start="2010-01-01", end="2010-01-01")["financial"]["ids"]
+        )
+
+    def test_analysis_safety(self):
+        for model, safe in (
+            ("rollup", {"comparable", "known_cost", "variance"}),
+            ("variance", {"comparable", "actual", "difference"}),
+        ):
+            meta = self.env["gt.mrp.cost." + model].with_user(self.analyst).fields_get()
+            sums = {
+                key for key, field in meta.items() if field.get("aggregator") == "sum"
+            }
+            self.assertEqual(sums, safe)
+        for key in ("cost", "variance"):
+            report = self.env.ref(PREFIX + "print_" + key)
+            self.assertFalse(report.attachment or report.attachment_use)
+        mo, r = self.start()
+        (self.operator | self.analyst).sudo().write(
+            {"group_ids": [Command.link(self.env.ref("base.group_allow_export").id)]}
+        )
+        self.assertEqual(
+            r.with_user(self.analyst).export_data(["name"])["datas"], [[r.name]]
+        )
+        with self.assertRaises(AccessError):
+            mo.with_user(self.operator).export_data(["gt_cost_ids/known_cost"])
+        with self.assertRaises(AccessError):
+            r.with_user(self.operator).export_data(["variance_ids/actual"])
+
     def test_chain_reporting(self):
         test_review.TestReview.test_chain(self)
         if "value" not in self.env["stock.move"]._fields:
