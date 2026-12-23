@@ -24,7 +24,7 @@ class Production(models.Model):
         if not self.env.user.has_group(ANALYST):
             raise AccessError("Cost analyst required.")
         roll = self.env["gt.mrp.cost.rollup"].search(
-            [("production_id", "=", self.id)],
+            [("production_id", "in", (self.production_group_id.production_ids or self).ids)],
             order="effective desc, revision desc",
             limit=1,
         )
@@ -35,7 +35,7 @@ class Production(models.Model):
             res_model=roll._name,
             res_id=roll.id,
             views=[(False, "form")],
-            name="Original estimate",
+            name="Manufacturing cost rollup",
         )
 
     def action_confirm(self):

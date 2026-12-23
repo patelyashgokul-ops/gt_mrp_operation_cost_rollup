@@ -1,0 +1,63 @@
+<odoo>
+<record id="print_cost" model="ir.actions.report">
+ <field name="name">Manufacturing Cost Rollup</field>
+ <field name="model">gt.mrp.cost.rollup</field>
+ <field name="report_type">qweb-pdf-wkhtmltopdf</field>
+ <field name="report_name">gt_mrp_operation_cost_rollup.cost_pdf</field>
+ <field name="binding_model_id" ref="model_gt_mrp_cost_rollup"/>
+ <field name="group_ids" eval="[(4,ref('group_analyst'))]"/>
+</record>
+<template id="cost_pdf"><t t-call="web.html_container"><t t-foreach="docs" t-as="o">
+ <t t-call="gt_mrp_operation_cost_rollup.document"><t t-set="variance" t-value="False"/></t>
+</t></t></template>
+<record id="print_variance" model="ir.actions.report">
+ <field name="name">Manufacturing Cost Variance Analysis</field>
+ <field name="model">gt.mrp.cost.rollup</field>
+ <field name="report_type">qweb-pdf-wkhtmltopdf</field>
+ <field name="report_name">gt_mrp_operation_cost_rollup.variance_pdf</field>
+ <field name="binding_model_id" ref="model_gt_mrp_cost_rollup"/>
+ <field name="group_ids" eval="[(4,ref('group_analyst'))]"/>
+</record>
+<template id="variance_pdf"><t t-call="web.html_container"><t t-foreach="docs" t-as="o">
+ <t t-call="gt_mrp_operation_cost_rollup.document"><t t-set="variance" t-value="True"/></t>
+</t></t></template>
+<template id="document">
+<t t-set="company" t-value="o.company_id"/>
+<t t-call="web.external_layout">
+<div class="page" style="font-size:12px">
+<style>tr {page-break-inside:avoid} th,td {overflow-wrap:break-word;padding:4px} h5 {page-break-after:avoid;color:#244674} thead {display:table-header-group}</style>
+<h3>Manufacturing Cost <t t-out="'Variance Analysis' if variance else 'Rollup'"/></h3>
+<h5><span t-field="o.name"/> · Revision <span t-field="o.revision"/> ·
+<t t-if="o.review_state=='approved' and not o.effective">Historical revision · </t>
+<t t-out="o.classification or 'DRAFT analytical calculation'"/> · <span t-field="o.quality"/></h5>
+<p><span t-field="o.product_id"/> · <span t-field="o.scope"/> · <span t-field="o.production_state"/> ·
+<span t-field="o.completed"/> <span t-field="o.uom_id"/> · <span t-field="o.currency_id"/><br/>
+Baseline <span t-field="o.captured"/> · Completed <span t-field="o.production_end"/> · Calculated <span t-field="o.calculated_at"/></p>
+<p t-if="o.stale">Sources changed at last check <span t-field="o.checked_at"/>. Stored figures shown.</p>
+<table class="table table-sm text-end"><thead><tr><th>Original</th><th>Comparable</th><th>Known cost</th><th>Verified</th><th>Estimated</th><th>Variance</th><th>Change</th></tr></thead>
+<tbody><tr><td><span t-if="o.complete" t-field="o.amount" t-options="{'widget':'monetary','display_currency':o.currency_id}"/><t t-else="">N/A</t></td><td><span t-if="o.reconciled" t-field="o.comparable" t-options="{'widget':'monetary','display_currency':o.currency_id}"/><t t-else="">N/A</t></td><td><span t-if="o.calculated_at" t-field="o.known_cost" t-options="{'widget':'monetary','display_currency':o.currency_id}"/><t t-else="">N/A</t></td><td><span t-if="o.calculated_at" t-field="o.verified_cost" t-options="{'widget':'monetary','display_currency':o.currency_id}"/><t t-else="">N/A</t></td><td><span t-if="o.calculated_at" t-field="o.estimated_cost" t-options="{'widget':'monetary','display_currency':o.currency_id}"/><t t-else="">N/A</t></td><td><span t-if="o.reconciled" t-field="o.variance" t-options="{'widget':'monetary','display_currency':o.currency_id}"/><t t-else="">N/A</t></td><td><span t-if="o.reconciled" t-field="o.percentage" /><t t-else="">N/A</t></td></tr></tbody></table>
+<p t-if="o.reconciled">Volume effect <span t-field="o.volume_effect"/> · Original per unit <span t-field="o.unit_cost"/> · Comparable per unit <span t-field="o.comparable_unit"/> · Unit variance <span t-field="o.unit_variance"/></p>
+<t t-if="not variance">
+<h5>Material consumption</h5>
+<table class="table table-sm"><thead><tr><th>Material / source</th><th>Quantity</th><th>Rate</th><th>Cost</th><th>Basis</th></tr></thead>
+<tbody><tr t-foreach="o.actual_material_ids" t-as="l"><td><span t-field="l.product_id"/> · <span t-field="l.identity"/></td><td t-field="l.quantity"/><td t-field="l.rate"/><td t-field="l.amount"/><td t-field="l.origin"/></tr></tbody></table>
+<h5>Operation conversion · excludes material</h5>
+<table class="table table-sm"><thead><tr><th>Work order / center</th><th>Plan min</th><th>Min</th><th>Machine</th><th>Labour</th><th>Overhead</th><th>Native</th><th>Conversion</th></tr></thead>
+<tbody><tr t-foreach="o.actual_operation_ids" t-as="l"><td><span t-field="l.workorder_id"/> · <span t-field="l.workcenter_id"/></td>
+<td t-field="l.plan_id.minutes"/><td t-field="l.minutes"/><td t-field="l.machine_cost"/><td t-field="l.labour_cost"/><td t-field="l.overhead_cost"/><td t-field="l.native_cost"/><td t-field="l.conversion"/></tr></tbody></table>
+<h5>Overhead allocation</h5>
+<p t-foreach="o.actual_overhead_ids" t-as="l"><span t-field="l.identity"/> · <span t-field="l.basis"/> · Rate <span t-field="l.rate"/> · Applied <span t-field="l.amount"/> · <span t-field="l.notes"/></p>
+</t>
+<h5>Comparable cost and variance drivers</h5>
+<table class="table table-sm"><thead><tr><th>Driver / source</th><th>Plan</th><th>Cost</th><th>Delta</th><th>Quantity / time</th><th>Price / rate</th></tr></thead>
+<tbody><tr t-foreach="o.variance_ids" t-as="l"><td><span t-field="l.category"/> · <span t-field="l.name"/><div t-if="variance" t-field="l.explanation"/></td><td t-field="l.comparable"/><td t-field="l.actual"/><td t-field="l.difference"/><td><t t-if="l.split"><span t-field="l.planned_qty"/> → <span t-field="l.actual_qty"/> (Δ <span t-field="l.base_delta"/>)</t></td><td><span t-if="l.split" t-field="l.rate_delta"/></td></tr></tbody></table>
+<h5>Reconciliation</h5>
+<p t-if="o.reconciled">Comparable <span t-field="o.comparable"/> + operational variance <span t-field="o.variance"/> = <strong t-field="o.known_cost"/> · Reconciled</p>
+<p t-else="">Incomplete comparison · no final cost available</p>
+<p>Cost per completed unit <span t-if="o.has_unit" t-field="o.actual_unit"/><t t-else="">N/A</t></p>
+<h5>Exceptions and review · <span t-field="o.review_state"/></h5>
+<p t-field="o.warnings"/>
+<p t-foreach="o.exception_ids" t-as="l"><strong t-field="l.category"/> · <span t-field="l.severity"/> <b t-if="l.blocking">Blocking</b> · <span t-field="l.description"/> · Impact <span t-field="l.difference"/> · <span t-field="l.status"/> · <span t-field="l.reason"/></p>
+<p t-foreach="o.log_ids.sorted('id')" t-as="l"><span t-field="l.stamp"/> · <span t-field="l.actor"/> · <span t-field="l.name"/> · <span t-field="l.reason"/></p>
+<p>Management costing only · <span t-field="o.company_id"/> · <span t-field="o.name"/></p>
+</div></t></template></odoo>

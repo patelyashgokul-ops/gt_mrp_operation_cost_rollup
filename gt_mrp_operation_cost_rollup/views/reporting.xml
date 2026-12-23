@@ -1,0 +1,61 @@
+<odoo>
+ <record id="overview" model="ir.actions.client">
+  <field name="name">Manufacturing Cost Intelligence</field>
+  <field name="tag">gt_cost_overview</field>
+  <field name="path">manufacturing-costs</field>
+ </record>
+ <menuitem id="overview_menu" parent="menu_control" action="overview" name="Cost Overview" sequence="0" groups="group_analyst"/>
+ <record id="menu_config" model="ir.ui.menu"><field name="sequence">99</field></record>
+ <record id="insight_list" model="ir.ui.view">
+  <field name="name">Cost review details</field><field name="model">gt.mrp.cost.rollup</field>
+  <field name="inherit_id" ref="review_list"/>
+  <field name="arch" type="xml">
+   <field name="scope" position="after">
+    <field name="production_end" optional="show"/><field name="quality" optional="show"/>
+    <field name="stale"/><field name="checked_at" optional="show"/>
+    <field name="submitted_by" optional="show"/><field name="submitted_at" optional="show"/>
+    <field name="comparable" invisible="not reconciled"/><field name="open_issues"/>
+   </field>
+  </field>
+ </record>
+ <record id="insight_form" model="ir.ui.view">
+  <field name="name">Cost revision comparison</field><field name="model">gt.mrp.cost.rollup</field>
+  <field name="inherit_id" ref="review_form"/>
+  <field name="arch" type="xml">
+   <field name="effective" position="after"><field name="production_end"/><field name="checked_at"/></field>
+   <field name="previous_id" position="after">
+    <field name="previous_plan" invisible="not previous_id"/><field name="previous_cost" invisible="not previous_id"/>
+    <field name="previous_unit" invisible="not previous_id"/><field name="previous_date" invisible="not previous_id"/>
+    <field name="previous_reviewer" invisible="not previous_id"/>
+   </field>
+  </field>
+ </record>
+ <record id="rollup_pivot" model="ir.ui.view">
+ <field name="name">Cost rollup pivot</field><field name="model">gt.mrp.cost.rollup</field>
+ <field name="arch" type="xml"><pivot>
+ <field name="product_id" type="row"/>
+ <field name="production_end" type="col" interval="month"/><field name="comparable" type="measure"/><field name="known_cost" type="measure"/>
+ <field name="variance" type="measure"/>
+ </pivot></field></record>
+<record id="rollup_graph" model="ir.ui.view">
+ <field name="name">Cost rollup graph</field><field name="model">gt.mrp.cost.rollup</field>
+ <field name="arch" type="xml"><graph>
+ <field name="product_id" />
+ 
+ <field name="variance" type="measure"/>
+ </graph></field></record>
+<record id="variance_pivot" model="ir.ui.view">
+ <field name="name">Cost variance pivot</field><field name="model">gt.mrp.cost.variance</field>
+ <field name="arch" type="xml"><pivot>
+ <field name="category" type="row"/>
+ <field name="workcenter_id" type="col" /><field name="comparable" type="measure"/><field name="actual" type="measure"/>
+ <field name="difference" type="measure"/>
+ </pivot></field></record>
+<record id="variance_graph" model="ir.ui.view">
+ <field name="name">Cost variance graph</field><field name="model">gt.mrp.cost.variance</field>
+ <field name="arch" type="xml"><graph>
+ <field name="category" />
+ 
+ <field name="difference" type="measure"/>
+ </graph></field></record>
+</odoo>
