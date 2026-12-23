@@ -152,6 +152,33 @@ class Review(models.Model):
         )
 
     def _publish(self, c):
+        latest = {}
+        for event in self.log_ids.sorted("id"):
+            if event.member_key:
+                latest[event.local_production_id.id] = event
+        current = {
+            line.production_id.id: line.member_key for line in self.actual_order_ids
+        }
+        for member, event in latest.items():
+            if (
+                event.resulting == "approved"
+                and current.get(member) != event.member_key
+            ):
+                self._insert(
+                    "review.log",
+                    [
+                        {
+                            "name": "Local MO evidence changed",
+                            "actor": self.env.uid,
+                            "local_production_id": member,
+                            "member_key": event.member_key,
+                            "previous": "approved",
+                            "resulting": "draft",
+                            "fingerprint": self.inputs_hash,
+                            "evidence": {"superseded_event": event.id},
+                        }
+                    ],
+                )
         super(Frozen, self.variance_ids.sudo()).unlink()
         self._insert("variance", c.lines)
         pending = c.issues.copy()
@@ -412,31 +439,31 @@ class Review(models.Model):
             if f.store and k not in ("id", "cumulative")
         ]
         snapshot = rows.read(keys, load=None) if after == "approved" else []
-        evidence = dict(
-            production=member.id,
-            output=order.output,
-            total=order.total,
-            unit_cost=order.total / order.output if order.output else None,
-            baseline=self.fingerprint,
-            scope="member",
-            sources=rows.mapped("fingerprint"),
-            snapshot=json.loads(json.dumps(snapshot, default=str)),
-        )
+        evidence = {
+            "production": member.id,
+            "output": order.output,
+            "total": order.total,
+            "unit_cost": order.total / order.output if order.output else None,
+            "baseline": self.fingerprint,
+            "scope": "member",
+            "sources": rows.mapped("fingerprint"),
+            "snapshot": json.loads(json.dumps(snapshot, default=str)),
+        }
         update(self, decision_sequence=self.decision_sequence + 1)
         self._insert(
             "review.log",
             [
-                dict(
-                    name="Local MO " + after,
-                    actor=self.env.uid,
-                    reason=reason,
-                    local_production_id=member.id,
-                    member_key=order.member_key,
-                    previous=before,
-                    resulting=after,
-                    fingerprint=self.inputs_hash,
-                    evidence=evidence,
-                )
+                {
+                    "name": "Local MO " + after,
+                    "actor": self.env.uid,
+                    "reason": reason,
+                    "local_production_id": member.id,
+                    "member_key": order.member_key,
+                    "previous": before,
+                    "resulting": after,
+                    "fingerprint": self.inputs_hash,
+                    "evidence": evidence,
+                }
             ],
         )
         order.invalidate_recordset(["member_state"])

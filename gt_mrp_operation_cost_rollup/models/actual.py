@@ -71,9 +71,14 @@ class Line(models.Model):
         latest = {}
         for event in self.rollup_id.log_ids.sorted("id"):
             if event.member_key:
-                latest[event.rollup_id.id, event.member_key] = event.resulting
+                latest[event.rollup_id.id, event.local_production_id.id] = event
         for row in self:
-            row.member_state = latest.get((row.rollup_id.id, row.member_key), "draft")
+            event = latest.get((row.rollup_id.id, row.production_id.id))
+            row.member_state = (
+                event.resulting
+                if event and event.member_key == row.member_key
+                else "draft"
+            )
 
     def action_submit_member(self):
         self.ensure_one()

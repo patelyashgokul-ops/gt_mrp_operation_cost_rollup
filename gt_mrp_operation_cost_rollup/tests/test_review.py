@@ -277,6 +277,15 @@ class TestReview(CostCase):
             local = r.log_ids.filtered(lambda x: x.name == "Local MO approved")
             self.assertTrue(local.evidence["snapshot"])
             self.assertAlmostEqual(local.evidence["unit_cost"], 640 / 60)
+            if "value" in mo.move_raw_ids._fields:
+                old_value = mo.move_raw_ids.value
+                mo.move_raw_ids.value = old_value - 5
+                r.action_calculate_actual()
+                self.assertEqual(r.actual_order_ids[0].member_state, "draft")
+                self.assertEqual(local.evidence["total"], 640)
+                mo.move_raw_ids.value = old_value
+                r.action_calculate_actual()
+                self.assertEqual(r.actual_order_ids[0].member_state, "draft")
             r.action_submit()
             self.decide(r)
             self.assertTrue(r.effective)
