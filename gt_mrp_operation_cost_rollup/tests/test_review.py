@@ -588,3 +588,43 @@ class TestReview(CostCase):
             r.action_submit()
             self.decide(r)
             self.assertEqual(r.classification, "Approved Management Estimate")
+
+    def test_approval_preserves_manufacturing(self):
+        """T180–184 across submission, rejection, approval and revision."""
+        if "value" not in self.env["stock.move"]._fields:
+            self.skipTest("Requires the optional stock_account adapter")
+        mo, roll = self.sample()
+
+        def operational_state():
+            self.env.flush_all()
+            moves = mo.all_move_raw_ids | mo.all_move_ids
+            return (
+                mo.read(["state", "product_qty", "qty_producing", "write_date"]),
+                mo.workorder_ids.read(["state", "write_date"]),
+                moves.sorted("id").read(
+                    ["quantity", "state", "picked", "value", "write_date"]
+                ),
+                (self.raw | self.output).sorted("id").read(["standard_price"]),
+                self.env["stock.move"].search_count([]),
+                self.env["account.move"].search_count([]),
+            )
+
+        before = operational_state()
+        roll.action_submit()
+        self.decide(roll, "reject", "Confirm source values")
+        roll.action_calculate_actual()
+        roll.action_submit()
+        self.decide(roll)
+        self.assertEqual(operational_state(), before)
+        revision = roll.browse(
+            self.decide(roll, "revise", "Independent recheck")["res_id"]
+        )
+        revision.action_calculate_actual()
+        revision.action_submit()
+        self.decide(revision)
+        self.assertEqual(operational_state(), before)
+        self.assertEqual(
+            (roll.amount, roll.known_cost, revision.known_cost), (840, 900, 900)
+        )
+        self.assertTrue(revision.effective)
+        self.assertFalse(roll.effective)
