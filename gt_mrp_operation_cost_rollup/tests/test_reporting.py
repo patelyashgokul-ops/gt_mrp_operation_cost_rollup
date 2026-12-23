@@ -1,9 +1,11 @@
 import logging
-from datetime import date
+from datetime import date, timedelta
 from time import perf_counter
 from types import SimpleNamespace
 
+from odoo import Command
 from odoo.exceptions import AccessError, ValidationError
+from odoo.tests.common import new_test_user
 
 from ..models.reporting import ratio, totals
 from . import test_review
@@ -77,6 +79,104 @@ class TestReporting(CostCase):
         )
         self.assertIn(b"Approved Management Estimate", content)
 
+    def test_companies(self):
+        if "value" not in self.env["stock.move"]._fields:
+            self.skipTest("Optional valuation absent")
+        _, home = self.sample()
+        home.action_submit()
+        self.decide(home)
+        self.other.currency_id = self.env.ref("base.EUR")
+        self.manager.sudo().write({"company_ids": [Command.link(self.other.id)]})
+        manager = (
+            self.env["gt.mrp.cost.rollup"]
+            .with_user(self.manager)
+            .with_context(allowed_company_ids=[self.env.company.id, self.other.id])
+        )
+        other = manager.with_company(self.other)
+        center = self.foreign
+        center.costs_hour = 1200
+        other.env["gt.mrp.cost.profile"].create(
+            {
+                "name": "Remote native",
+                "method": "native",
+                "workcenter_id": center.id,
+                "company_id": self.other.id,
+            }
+        )
+        bom = (
+            self.env["mrp.bom"]
+            .with_company(self.other)
+            .create(
+                {
+                    "product_tmpl_id": self.output.product_tmpl_id.id,
+                    "company_id": self.other.id,
+                    "operation_ids": [
+                        Command.create(
+                            {
+                                "name": "Remote setup",
+                                "workcenter_id": center.id,
+                                "time_cycle_manual": 60,
+                            }
+                        )
+                    ],
+                }
+            )
+        )
+        mo = (
+            self.env["mrp.production"]
+            .with_company(self.other)
+            .create(
+                {
+                    "product_id": self.output.id,
+                    "product_qty": 1,
+                    "bom_id": bom.id,
+                    "company_id": self.other.id,
+                }
+            )
+        )
+        mo.action_confirm()
+        self.finish(mo)
+        self.timer(mo.workorder_ids)
+        remote = other.search([("production_id", "=", mo.id)])
+        remote.action_calculate_actual()
+        remote.action_submit()
+        remote._decide("approve", "Verified remote operation")
+        self.assertEqual(remote.known_cost, 1200)
+        user_b = new_test_user(
+            self.env,
+            login="gt167_remote_analyst",
+            groups="base.group_user,mrp.group_mrp_user," + PREFIX + "group_analyst",
+            company_id=self.other.id,
+            company_ids=[Command.set(self.other.ids)],
+        )
+        year = date.today().year
+        filters = {
+            "product": self.output.id,
+            "start": f"{year}-01-01",
+            "end": f"{year}-12-31",
+        }
+        for company, currency, amount, user in (
+            (self.env.company, "USD", 900, self.analyst),
+            (self.other, "EUR", 1200, user_b),
+        ):
+            filters["company"] = company.id
+            for model in (
+                manager,
+                manager.with_user(user).with_context(allowed_company_ids=company.ids),
+            ):
+                result = model.cost_overview(filters)
+                self.assertEqual(
+                    (result["code"], result["financial"]["actual"]), (currency, amount)
+                )
+        with self.assertRaises(AccessError):
+            self.env["ir.actions.report"].with_user(self.analyst)._render_qweb_html(
+                PREFIX + "cost_pdf", home.ids + remote.ids
+            )
+        with self.assertRaises(AccessError):
+            remote.with_user(self.analyst).with_context(
+                allowed_company_ids=self.env.company.ids
+            ).export_data(["known_cost"])
+
     def test_chain_reporting(self):
         test_review.TestReview.test_chain(self)
         if "value" not in self.env["stock.move"]._fields:
@@ -86,6 +186,69 @@ class TestReporting(CostCase):
             (len(result["ids"]), result["actual"], result["net"]), (1, 1000, 420)
         )
         self.assertFalse(self.overview(scope="individual")["financial"]["ids"])
+
+    def test_revised_chain(self):
+        if "value" not in self.env["stock.move"]._fields:
+            self.skipTest("Optional valuation absent")
+        self.bom.operation_ids[1:].unlink()
+        self.bom.operation_ids.time_cycle_manual = 340
+        self.centers[0].costs_hour = 60
+        mo, roll = self.start()
+        chain = mo._split_productions(amounts={mo: [60, 40]})
+        for i, member in enumerate(chain):
+            self.finish(member)
+            self.timer(
+                member.workorder_ids, test_review.T + timedelta(days=i), [240, 160][i]
+            )
+            roll.action_calculate_actual()
+            if not i:
+                partial = self.overview()
+                self.assertFalse(partial["financial"]["ids"])
+                self.assertEqual(partial["queues"][4]["ids"], roll.ids)
+        self.assertEqual(
+            (roll.amount, roll.comparable, roll.known_cost), (840, 840, 900)
+        )
+        roll.action_submit()
+        self.decide(roll)
+        for member, value in zip(chain, [-312, -208]):
+            member.move_raw_ids.value = value
+        roll.action_check()
+        self.assertEqual(self.overview()["queues"][5]["ids"], roll.ids)
+        revised = roll.browse(self.decide(roll, "revise")["res_id"])
+        revised.action_calculate_actual()
+        self.assertEqual(sorted(revised.actual_order_ids.mapped("total")), [368, 552])
+        revised.action_submit()
+        self.decide(revised)
+        result = self.overview()["financial"]
+        self.assertEqual(result["ids"], revised.ids)
+        self.assertEqual(
+            (result["plan"], result["actual"], result["net"]), (840, 920, 80)
+        )
+        self.assertEqual(roll.known_cost, 900)
+        self.assertEqual(
+            chain[-1].with_user(self.analyst).action_open_gt_cost()["res_id"],
+            revised.id,
+        )
+
+    def test_product_units(self):
+        if "value" not in self.env["stock.move"]._fields:
+            self.skipTest("Optional valuation absent")
+        self.bom.operation_ids[1:].unlink()
+        self.centers[0].costs_hour = 60
+        for qty, minutes in [(10, 50), (90, 630)]:
+            mo = self.order()
+            mo.product_qty = qty
+            mo.action_confirm()
+            self.finish(mo)
+            self.timer(mo.workorder_ids, minutes=minutes)
+            r = self.roll(mo)
+            r.action_calculate_actual()
+            r.action_submit()
+            self.decide(r)
+        row = self.overview()["productRows"][0]
+        self.assertEqual(
+            (row["qty"], row["actual"], row["unitCost"]), (100, 1180, 11.8)
+        )
 
     def test_reports(self):
         if "value" not in self.env["stock.move"]._fields:
