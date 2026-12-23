@@ -2,11 +2,13 @@ import logging
 from datetime import date, timedelta
 from time import perf_counter
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from odoo import Command
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import new_test_user
 
+from ..models.engine import Calculation
 from ..models.reporting import ratio, totals
 from . import test_review
 from .common import PREFIX, CostCase
@@ -78,6 +80,64 @@ class TestReporting(CostCase):
             ._render_qweb_html(PREFIX + "cost_pdf", data["ids"])[0]
         )
         self.assertIn(b"Approved Management Estimate", content)
+
+    def test_weighted_ledger(self):
+        self.bom.operation_ids[1:].unlink()
+        self.bom.bom_line_ids.unlink()
+        self.centers[0].costs_hour = 60
+        for planned, minutes in ((100, 120), (900, 945)):
+            self.bom.operation_ids.time_cycle_manual = planned
+            mo, roll = self.start()
+            self.finish(mo)
+            self.timer(mo.workorder_ids, minutes=minutes)
+            roll.action_calculate_actual()
+            roll.action_submit()
+            self.decide(roll)
+        result = self.overview()["financial"]
+        self.assertEqual(
+            (result["plan"], result["actual"], result["net"], result["percent"]),
+            (1000, 1065, 65, 6.5),
+        )
+
+    def test_cohorts(self):
+        if "value" not in self.env["stock.move"]._fields:
+            self.skipTest("Optional valuation absent")
+        self.limits(allow_reference=True)
+        self.bom.operation_ids[1:].unlink()
+        self.centers[0].costs_hour = 60
+        for amount, minutes in ((900, 400), (700, 200), (300, 0)):
+            self.bom.bom_line_ids.product_qty = 100 if minutes else 60
+            mo, roll = self.start()
+            self.finish(mo)
+            if minutes:
+                self.timer(mo.workorder_ids, minutes=minutes)
+            roll.action_calculate_actual()
+            self.assertEqual(roll.known_cost, amount)
+            if amount == 900:
+                roll.action_submit()
+                self.decide(roll)
+            elif amount == 300:
+                self.assertEqual(roll.quality, "incomplete")
+        self.bom.operation_ids.unlink()
+        self.bom.bom_line_ids.product_qty = 100
+        mo, estimate = self.start(reference=True)
+        self.finish(mo)
+        with patch.object(Calculation, "has_valuation", return_value=False):
+            estimate.action_calculate_actual()
+            estimate.action_submit()
+            self.decide(estimate, "acknowledge", issue=estimate.exception_ids)
+            self.decide(estimate)
+        data = self.overview()
+        self.assertEqual(data["financial"]["actual"], 900)
+        self.assertEqual(len(data["financial"]["ids"]), 1)
+        self.assertEqual(self.overview(quality="estimated")["financial"]["actual"], 500)
+        self.assertEqual(len(data["queues"][7]["ids"]), 2)
+        for i in (1, 2):
+            self.assertEqual(set(data["queues"][i]["ids"]), set(roll.exception_ids.ids))
+        self.assertEqual(
+            self.overview(start="2010-01-01", end="2010-12-31")["queues"][2]["ids"],
+            data["queues"][2]["ids"],
+        )
 
     def test_companies(self):
         if "value" not in self.env["stock.move"]._fields:
@@ -330,6 +390,21 @@ class TestReporting(CostCase):
         self.decide(new)
         self.assertEqual(new.production_end, r.production_end)
         self.assertEqual(self.overview()["financial"]["actual"], 920)
+        self.raw.standard_price = 42
+        self.centers[0].costs_hour = 88
+        self.profiles[-1].active = False
+        self.profiles.flush_recordset(["active"])
+        replacement = self.profiles.create(
+            {
+                "name": "New schedule",
+                "workcenter_id": self.centers[-1].id,
+                "method": "detail",
+            }
+        )
+        self.rate(
+            profile_id=replacement.id, machine=87, labour=32, overhead=15, fixed=7
+        ).action_approve()
+        self.limits(percent=True, percent_warning=1, percent_critical=2)
         self.assertIn("Historical revision", html("cost"))
         self.assertIn("900.00", html("variance"))
         self.assertEqual(r.known_cost, 900)
@@ -343,4 +418,3 @@ class TestReporting(CostCase):
             self.env.cr.sql_log_count - count,
             perf_counter() - start,
         )
-

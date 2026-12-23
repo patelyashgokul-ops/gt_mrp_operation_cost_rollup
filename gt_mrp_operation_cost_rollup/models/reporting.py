@@ -425,11 +425,15 @@ class CostReport(models.AbstractModel):
         if docs.exists() != docs:
             raise AccessError("Report unavailable.")
         docs._guard_reporting()
-        return {"docs": docs, "doc_ids": docids, "doc_model": docs._name, "variance": self._name.endswith(".variance_pdf")}
+        return {
+            "docs": docs,
+            "doc_ids": docids,
+            "doc_model": docs._name,
+            "variance": self._name.endswith(".variance_pdf"),
+        }
 
 
 class VarianceReport(models.AbstractModel):
     _name = "report.gt_mrp_operation_cost_rollup.variance_pdf"
     _inherit = "report.gt_mrp_operation_cost_rollup.cost_pdf"
     _description = "Manufacturing variance report"
-
