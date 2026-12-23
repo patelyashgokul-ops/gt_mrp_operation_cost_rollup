@@ -147,8 +147,8 @@ class ExceptionRecord(models.Model):
     severity = fields.Selection([("warning", "Warning"), ("critical", "Critical")])
     blocking = fields.Boolean()
     description = fields.Text()
-    actual = fields.Float(aggregator="sum")
-    difference = fields.Float(aggregator="sum")
+    actual = fields.Float(aggregator=None)
+    difference = fields.Float(aggregator=None)
     status = fields.Selection(
         [
             (k, k.title())

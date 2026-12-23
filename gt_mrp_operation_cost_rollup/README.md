@@ -1,6 +1,6 @@
 # Manufacturing Operation Cost Rollup
 
-Golok Technology · Odoo 20 Community · 20.0.3.0.0 · OPL-1 · USD 139  
+Golok Technology · Odoo 20 Community · 20.0.4.0.0 · OPL-1 · USD 139  
 Support patelyash.gokul@gmail.com
 
 Install alongside Manufacturing. Assign Manufacturing Cost Analyst for calculation and evidence entry or Manufacturing Cost Manager for configuration. Existing Manufacturing access is separately required for its menus and work center selection. Neither financial group grants operational access. Operators retain Odoo's own native permissions.
