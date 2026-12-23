@@ -366,6 +366,50 @@ class TestReporting(CostCase):
             (row["qty"], row["actual"], row["unitCost"]), (100, 1180, 11.8)
         )
 
+        # Exercise the guard at the unit-compatibility boundary.
+        with patch.object(type(r.uom_id), "_has_common_reference", return_value=False):
+            row = self.overview()["productRows"][0]
+            self.assertIsNone(row["qty"])
+            self.assertIsNone(row["unitCost"])
+            self.assertIsNone(row["unitPlan"])
+
+    def test_negative_material_adjustment(self):
+        if "value" not in self.env["stock.move"]._fields:
+            self.skipTest("Optional valuation absent")
+        self.bom.operation_ids[1:].unlink()
+        mo, roll = self.start()
+        self.finish(mo)
+        self.timer(mo.workorder_ids)
+        move = mo.move_raw_ids
+        reversal = self.env["stock.move"].create(
+            {
+                "product_id": self.raw.id,
+                "product_uom_qty": 10,
+                "location_id": move.location_dest_id.id,
+                "location_dest_id": move.location_id.id,
+                "origin_returned_move_id": move.id,
+                "uom_id": move.uom_id.id,
+            }
+        )
+        reversal._action_confirm(merge=False)
+        reversal.quantity = 10
+        reversal.picked = True
+        reversal._action_done()
+
+        # Simulate a historical valuation adjustment in the rollback fixture.
+        reversal.value = 550
+        roll.action_calculate_actual()
+        roll.action_submit()
+        self.decide(roll)
+        result = self.overview()
+        components = {line["label"]: line["value"] for line in result["composition"]}
+        self.assertEqual(components["Materials"], -50)
+        self.assertEqual(sum(components.values()), 30)
+        self.assertEqual(result["financial"]["actual"], 30)
+        self.assertEqual(result["financial"]["minus"], -550)
+        self.assertEqual(result["financial"]["plus"], 0)
+        self.assertEqual(result["negative"]["ids"], roll.ids)
+
     def test_reports(self):
         if "value" not in self.env["stock.move"]._fields:
             self.skipTest("Optional valuation absent")
