@@ -1,0 +1,37 @@
+.gt_overview {
+    background: var(--o-view-background-color, #f3f5f9);
+    color: var(--body-color);
+    section, .gt_cards button {
+        background: var(--body-bg, white);
+        border: 1px solid var(--border-color, #dfe5ed);
+        border-radius: 10px;
+        padding: 16px;
+        margin-bottom: 14px;
+        min-width: 0;
+        box-shadow: 0 2px 6px rgba(30,54,88,.05);
+    }
+    .gt_filters, .gt_charts, .gt_cards {
+        display: grid;
+        gap: 0 14px;
+    }
+    .gt_filters {grid-template-columns: repeat(auto-fit,minmax(min(165px,100%),1fr)); row-gap: 10px;}
+    .gt_filters label {min-width: 0;}
+    .gt_charts {grid-template-columns: repeat(auto-fit,minmax(min(450px,100%),1fr));}
+    .gt_cards {grid-template-columns: repeat(4,minmax(0,1fr));}
+    @media(max-width: 960px) { .gt_cards {grid-template-columns: repeat(2,minmax(0,1fr));} }
+    @media(max-width: 480px) { .gt_cards {grid-template-columns: 100%;} }
+    .gt_cards button, .gt_series button {
+        color: inherit;
+        text-align: left;
+        overflow-wrap: anywhere;
+        &:hover, &:focus-visible {outline: 2px solid #4277c8;}
+    }
+    strong {display: block; font-size: 1.55rem; margin-top: 6px; font-variant-numeric: tabular-nums;}
+    .gt_series {clear: both; max-height: 290px; overflow: auto; padding: 3px;}
+    .gt_series button {width: 100%; background: transparent; border: none; padding: 5px;}
+    .gt_line {display: flex; align-items: center; gap: 14px;}
+    .gt_line div {flex: 1;}
+    .gt_line i {display: block; background: #89a9d7; height: 9px; border-radius: 3px;}
+    .gt_line .gt_actual {background: #2655ac;}
+    .gt_line b {font-variant-numeric: tabular-nums;}
+}

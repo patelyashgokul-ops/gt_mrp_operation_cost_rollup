@@ -1,0 +1,87 @@
+<templates xml:space="preserve">
+<t t-name="gt_mrp_operation_cost_rollup.Overview">
+ <main class="gt_overview h-100 overflow-auto p-3 p-md-4">
+  <t t-set="s" t-value="this.s"/><t t-set="f" t-value="s.filters"/><t t-set="d" t-value="s.data"/>
+  <header class="d-flex flex-wrap justify-content-between gap-2">
+   <div><h2>Manufacturing Cost Intelligence</h2><p>Monitor manufacturing costs, explain variances and control production cost exceptions.</p></div>
+   <div><button class="btn btn-secondary me-2" t-on-click="() => this.reset()">Clear filters</button><button class="btn btn-primary" t-on-click="() => this.load()">Refresh</button></div>
+  </header>
+  <section class="gt_filters">
+   <label>Company<select class="form-select" name="company" t-on-change="e => this.change('company', e.target.value)">
+<t t-if="d"><option t-foreach="d.companies" t-as="o" t-key="o[0]" t-att-value="o[0]" t-att-selected="o[0] === f.company" t-out="o[1]"/></t>
+</select></label>
+<label>Production period<select class="form-select" name="period" t-on-change="e => this.period(e.target.value)">
+<option value="month" t-att-selected="f.period === 'month'">Current month</option><option value="last" t-att-selected="f.period === 'last'">Previous month</option><option value="quarter" t-att-selected="f.period === 'quarter'">Current quarter</option><option value="year" t-att-selected="f.period === 'year'">Current year</option><option value="custom" t-att-selected="f.period === 'custom'">Custom dates</option>
+</select></label>
+<label>Scope<select class="form-select" name="scope" t-on-change="e => this.change('scope', e.target.value)">
+<option value="canonical" t-att-selected="f.scope === 'canonical'">Original batches</option><option value="individual" t-att-selected="f.scope === 'individual'">Standalone MOs</option>
+</select></label>
+<label>Classification<select class="form-select" name="quality" t-on-change="e => this.change('quality', e.target.value)">
+<option value="verified" t-att-selected="f.quality === 'verified'">Approved verified</option><option value="estimated" t-att-selected="f.quality === 'estimated'">Management estimates</option>
+</select></label>
+<label>Product<select class="form-select" name="product" t-on-change="e => this.change('product', e.target.value)">
+<option value="" t-att-selected="!f.product">All products</option><t t-if="d"><option t-foreach="d.products" t-as="o" t-key="o[0]" t-att-value="o[0]" t-att-selected="o[0] === f.product" t-out="o[1]"/></t>
+</select></label>
+<label>Conversion only<select class="form-select" name="center" t-on-change="e => this.change('center', e.target.value)">
+<option value="" t-att-selected="!f.center">All work centers</option><t t-if="d"><option t-foreach="d.centers" t-as="o" t-key="o[0]" t-att-value="o[0]" t-att-selected="o[0] === f.center" t-out="o[1]"/></t>
+</select></label>
+   <t t-if="f.period === 'custom'"><label>From<input type="date" class="form-control" t-att-value="f.start" t-on-change="e => this.change('start', e.target.value)"/></label>
+   <label>Through<input type="date" class="form-control" t-att-value="f.end" t-on-change="e => this.change('end', e.target.value)"/></label></t>
+  </section>
+  <p t-if="s.busy" role="status">Loading cost records…</p>
+  <p t-elif="s.error" role="alert" class="alert alert-warning">Cost records unavailable. Check access and dates, then refresh or clear filters.</p>
+  <t t-elif="d">
+   <p class="mt-3">Latest effective approvals · <b t-out="d.code"/> · Production completed <t t-out="f.start"/> – <t t-out="f.end"/> · Refreshed <t t-out="s.stamp"/> (sources not rechecked). Later approvals can revise this period.</p>
+   <t t-if="d.financial.ids.length">
+    <div class="gt_cards">
+     <button t-foreach="this.cards" t-as="card" t-key="card[0]" t-on-click="() => this.open(card[2])" t-att-title="card[0] + ' · Open matching approvals'">
+      <span t-out="card[0]"/><strong t-out="card[1]" t-att-class="card[3] > 0 ? 'text-danger' : card[3] &lt; 0 ? 'text-success' : ''"/>
+     </button>
+    </div>
+    <div class="gt_charts">
+     <section t-foreach="this.charts" t-as="c" t-key="c[0]">
+      <button class="btn btn-link float-end" t-on-click="() => this.open(c[2], 'pivot')">View all</button>
+      <h5 t-out="c[0]"/>
+      <small t-if="!c_index">Comparable / <t t-out="f.quality === 'verified' ? 'Actual' : 'Management estimate'"/></small>
+      <small t-if="c_index > 1">Positive unfavorable · Negative favorable</small>
+      <div class="gt_series">
+       <button t-foreach="c[1]" t-as="r" t-key="r_index" t-on-click="() => this.open(r)">
+        <span t-out="r.label"/>
+        <div t-foreach="c_index ? [r.value] : [r.plan, r.actual]" t-as="v" t-key="v_index" class="gt_line" t-att-title="r.label + ' · ' + this.money(v)">
+         <div><i t-att-style="this.bar(c[1],v)" t-att-class="c_index > 1 ? (v > 0 ? 'bg-danger' : 'bg-success') : v_index ? 'gt_actual' : ''"/></div>
+         <b t-out="this.money(v)"/>
+        </div>
+       </button>
+      </div>
+     </section>
+    </div>
+    <section t-foreach="[d.productRows,d.centerRows]" t-as="rows" t-key="rows_index">
+     <h5 t-out="rows_index ? 'Work center conversion only' : 'Product costs · weighted units'"/>
+     <div class="table-responsive"><table class="table table-sm text-nowrap"><thead><tr>
+      <th t-out="rows_index ? 'Work center / method' : 'Product'"/>
+      <t t-if="!rows_index"><th>Category</th><th>Scopes</th><th>Output</th><th>Plan/unit</th><th>Cost/unit</th></t>
+      <t t-else=""><th>Machine h · plan / used</th><th>Person h · plan / used</th></t>
+      <th>Comparable</th><th>Cost</th><th>Variance</th><th>%</th>
+     </tr></thead><tbody><tr t-foreach="rows" t-as="r" t-key="r_index">
+      <td><button class="btn btn-link p-0" t-on-click="() => this.open(r)" t-out="r.label"/></td>
+      <t t-if="!rows_index"><td t-out="r.category"/><td t-out="r.ids.length"/><td><t t-out="this.number(r.qty)"/> <t t-out="r.unit"/></td><td t-out="this.money(r.unitPlan)"/><td t-out="this.money(r.unitCost)"/></t>
+      <t t-else=""><td t-foreach="[r.Machine,r.Labour]" t-as="h" t-key="h_index" t-out="h ? h.join(' / ') : 'N/A'"/></t>
+      <td t-out="this.money(r.plan)"/><td t-out="this.money(r.actual)"/><td t-out="this.money(rows_index ? r.value : r.net)"/><td t-out="this.pct(r.percent)"/>
+     </tr></tbody></table></div>
+    </section>
+   </t>
+   <p t-else="" class="alert alert-info">No approved manufacturing cost snapshots match the selected filters.</p>
+   <section><h5>Review and data quality · all dates and scopes for company and product</h5>
+    <p>Financial totals exclude incomplete and unsupported cost calculations.</p>
+    <button t-foreach="d.queues" t-as="q" t-key="q.label" class="btn btn-secondary me-2 mb-2" t-on-click="() => this.open(q)"><t t-out="q.label"/> <b t-out="q.ids.length"/></button>
+    <p t-if="!d.queues[3].ids.length">No unresolved exceptions match this scope.</p>
+   </section>
+   <section t-if="d.preview.length"><button class="btn btn-link float-end" t-on-click="() => this.open(d.queues[7])">View all</button>
+    <h5>Manufacturing Orders Requiring Attention</h5>
+    <div class="table-responsive"><table class="table text-nowrap"><thead><tr><th>Order</th><th>Product</th><th>Working subtotal</th><th>Variance</th><th>Review</th><th>Quality</th><th>Checked (UTC)</th></tr></thead>
+    <tbody><tr t-foreach="d.preview" t-as="r" t-key="r.ids[0]"><td><button class="btn btn-link p-0" t-on-click="() => this.open(r,'form')" t-out="r.label"/></td>
+     <td t-out="r.product"/><td t-out="this.money(r.actual)"/><td t-out="this.money(r.net)"/><td t-out="r.state"/><td><t t-out="r.quality"/> <b t-if="r.stale">Stale</b></td><td t-out="r.checked || '—'"/></tr></tbody></table></div>
+   </section>
+  </t>
+ </main>
+</t></templates>
