@@ -7,6 +7,8 @@ Install alongside Manufacturing. Assign Manufacturing Cost Analyst for calculati
 
 ## Configure before confirming
 
+For routed bills of materials, enable Work Orders in Manufacturing settings and verify that the user can see the Work Orders tab. Set a work center on each operation. The analytical roles do not enable routing or change Manufacturing settings.
+
 1. Open Manufacturing → Cost Control → Configuration → Work Center Cost Profiles. Save one active profile per company and center. Archive and replace to change its scope or method.
 2. Native uses the work order's expected operation amount exclusively. Detailed replaces that amount. Open Cost Rates & Versions for a detailed profile. Enter all rates, including explicit zeros, verify, save and approve. Approved dates and amounts are permanent. Use finite inclusive windows for scheduled changes. To replace an open-ended schedule archive the profile and configure a successor.
 3. The reference is the planned work order start in UTC, then MO start, then confirmation time. A scheduled finish or continuous expected duration crossing the approved window flags review. An unscheduled operation has no known future calendar breaks.
