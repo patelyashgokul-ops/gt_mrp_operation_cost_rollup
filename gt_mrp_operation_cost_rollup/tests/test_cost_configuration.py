@@ -39,6 +39,17 @@ class TestConfiguration(CostCase):
             rate.unlink()
 
     def test_rate_form(self):
+        # Evaluate the actual selector on a new record, before company_id is set.
+        domain = self.rates.fields_get(['profile_id'])['profile_id']['domain']
+        self.assertEqual(domain, [('method', '=', 'detail')])
+        choices = self.profiles.search(domain)
+        self.assertIn(self.profiles[-1], choices)
+        self.assertNotIn(self.profiles[0], choices)
+        foreign = self.env['gt.mrp.cost.profile'].with_company(self.other).create(
+            dict(name='Remote details', workcenter_id=self.foreign.id, method='detail'))
+        self.assertNotIn(foreign, choices)
+        with self.assertRaises((AccessError, ValidationError)), self.env.cr.savepoint():
+            self.rate(profile_id=foreign.id)
         form = Form(self.rates)
         form.profile_id = self.profiles[-1]
         form.start = '2027-01-01'

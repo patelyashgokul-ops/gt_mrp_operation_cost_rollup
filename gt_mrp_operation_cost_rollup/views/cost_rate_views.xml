@@ -31,7 +31,7 @@
                 <sheet>
                     <group>
                         <group>
-                            <field name="profile_id" readonly="state == 'approved'"/>
+                            <field name="profile_id" readonly="state == 'approved'" options="{'no_create': True}"/>
                             <field name="company_id"/>
                             <field name="currency_id"/>
                             <field name="start" readonly="state == 'approved'"/>

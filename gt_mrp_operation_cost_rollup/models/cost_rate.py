@@ -13,10 +13,11 @@ class Rate(models.Model):
     _description = 'Operation Rate Version'
     _order = 'start desc, id desc'
     _rec_name = 'start'
-    _check_company_auto = True
-
+    # The profile supplies company_id. Odoo's automatic company domain would
+    # require a company before the first selection. _check_version and the
+    # profile record rule enforce enabled companies on the server.
     profile_id = fields.Many2one('gt.mrp.cost.profile', required=True, ondelete='restrict',
-                                 check_company=True, domain=[('method', '=', 'detail')])
+                                 domain=[('method', '=', 'detail')])
     company_id = fields.Many2one(related='profile_id.company_id', store=True)
     currency_id = fields.Many2one(related='profile_id.currency_id', store=True)
     start = fields.Date('Effective from', required=True)
