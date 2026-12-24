@@ -25,7 +25,7 @@ class TestActual(CostCase):
         return (
             self.env["gt.mrp.cost.policy"]
             .with_user(self.manager)
-            .create(dict(rollup_id=roll.id, reason="Instruction", **vals))
+            .create({"rollup_id": roll.id, "reason": "Instruction", **vals})
         )
 
     def timer(self, wo, start=T, minutes=60):
