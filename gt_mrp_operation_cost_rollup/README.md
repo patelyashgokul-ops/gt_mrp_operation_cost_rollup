@@ -1,6 +1,6 @@
 # Manufacturing Operation Cost Rollup
 
-Golok Technology · Odoo 20 Community · 20.0.4.0.0 · OPL-1 · USD 139  
+Golok Technology · Odoo 20 Community · 20.0.5.0.0 · OPL-1 · USD 139  
 Support patelyash.gokul@gmail.com
 
 Install alongside Manufacturing. Assign Manufacturing Cost Analyst for calculation and evidence entry or Manufacturing Cost Manager for configuration. Existing Manufacturing access is separately required for its menus and work center selection. Neither financial group grants operational access. Operators retain Odoo's own native permissions.
@@ -30,7 +30,7 @@ Open Manufacturing → Cost Control. Use the original confirmation rollup throug
 
 ## Calculation policies
 
-- Detailed costing assumes one machine per work order. Use the union of productive and optionally performance intervals. Calendar losses remain visible as exclusions. Open intervals use transaction time and flag a gap. Overlapping work orders at a common center may indicate copied evidence. The later conflicting conversion is withheld. Mark ambiguous multi-machine batches in Batch Policies.
+- Detailed costing assumes one machine per work order. Use the union of productive and optionally performance intervals. Calendar losses remain visible as exclusions. Open intervals use calculation time and flag a gap. A timer ending in the future blocks final costing. Overlapping work orders at a common center may indicate copied evidence. The later conflicting conversion is withheld. Mark ambiguous multi-machine batches in Batch Policies.
 - The active profile determines actual method. Select the approved rate at the first eligible timer or supplemental start in UTC. Boundaries are inclusive through the last day. Crossing a boundary leaves the first rate provisional. Person-hours sum supplemental intervals. Optional crew estimates apply only without entries. The rate's fixed charge applies once per separately timed operation. A batch fee applies once to the original MO.
 - Native mode uses Odoo current operation cost, with the completed hourly snapshot when available. A live work center price is an estimate. Detailed mode shows native cost only for comparison. Manually edited Odoo timers and automatically generated durations cannot always be distinguished from live timer records.
 - Only posted moves count. The optional Community stock accounting adapter takes the negative of the signed company-currency movement value once, including valid valued zeros. This is the attributed movement value as of calculation. Direct returns must reverse locations and product. Without valuation, optional current company cost is explicitly estimated. Unknown amounts are omitted. No confirmation estimate is used as consumption-time evidence.
@@ -46,7 +46,7 @@ In Cost Control → Configuration → Cost Thresholds, create one record per com
 
 Use Calculate Actual Cost on an original or new working revision. Older actual runs need recalculation for review. The comparison uses net posted output over original production quantity. Materials use normalized quantity. Machine and person time retain setup and cleanup once and scale execution minutes. Fixed charges remain once per planned operation or original batch. This allocation applies to the entire closed scope, including a closed order with reduced output. Open WIP, missing historical splits on changed volumes and ambiguous matching suppress the comparison.
 
-Positive differences are unfavorable. For compatible lines, time, efficiency or usage equals the change in quantity times frozen rate. Rate or price equals the extended posted amount less actual quantity at the frozen rate. Effective rates include Phase 2 source rounding. The two components explain the line. Sum only Difference across lines. Native and fixed amounts use aggregate differences. Same-product demand uses weighted original price. Only replacement on the original move with no surviving original consumption supports substitution. A separate unmatched product is unplanned. Rates and percentages with no denominator are unavailable. Read split, quality, has_unit and reconciled before using numeric fields. Unit variance uses unrounded extended amounts over net output. Reconciliation uses company currency is_zero on original, actual, component and verified plus estimated totals. There is no balancing charge.
+Positive differences are unfavorable. For compatible lines, time, efficiency or usage equals the change in quantity times frozen rate. Rate or price equals the extended posted amount less actual quantity at the frozen rate. Effective rates include source rounding. The two components explain the line. Sum only Difference across lines. Native and fixed amounts use aggregate differences. Same-product demand uses weighted original price. Only replacement on the original move with no surviving original consumption supports substitution. A separate unmatched product is unplanned. Rates and percentages with no denominator are unavailable. Read split, quality, has_unit and reconciled before using numeric fields. Unit variance uses unrounded extended amounts over net output. Reconciliation uses company currency is_zero on original, actual, component and verified plus estimated totals. There is no balancing charge.
 
 Submit reconciled costs for review. Managers use Exceptions to assign themselves, document permitted conditions and correct blocking issues through the original sources. Reject with a reason before recalculating a pending review. Each approval requires a reason. A manager must enable each estimated source type in company settings and acknowledge the resulting issues. Acknowledgment never changes source quality. Decisions use text evidence and private review logs. No attachments or chatter are required.
 
@@ -77,3 +77,31 @@ Positive net variance is unfavorable. Negative variance is favorable and does no
 Select a card or chart row for the matching records. View all opens native analysis. A split variance row contributes its usage and rate differences separately in the chart. Both open the same underlying comparison. The operation ranking groups conversion by operation name and excludes materials and batch overhead. Hours are available for split detailed comparisons only. Native amounts remain a separate component. Use native list export for authorized rows. Avoid adding exported revisions or cumulative operation values.
 
 Print Manufacturing Cost Rollup or Manufacturing Cost Variance Analysis from the selected rollup. Draft, estimated and historical labels describe the selected record. Financial values and decisions come from the stored ledger. Related display names, branding, currency formatting and production status may reflect current master data. The reports do not create persistent PDF attachments.
+
+## Installation and data safety
+
+This application provides management analysis. It does not revalue inventory, post journal entries or update product standard prices. Manufacturing can finish before financial approval. Joint-product allocation, subcontract settlement and recursive BoM simulation are outside its scope.
+
+1. Back up the database and filestore together. Test the restore in isolation. Copy this folder to the configured custom addons path, restart Odoo, update the Apps list and install Manufacturing Operation Cost Rollup. Odoo resolves mrp and base_report_wkhtmltox. Verify the server's wkhtmltopdf installation with a sample print.
+2. Check whether the Community stock_account module already provides signed move values. Installing this application alone does not supply those values. Discuss any accounting configuration changes with the accounting administrator. Do not enable a valuation system just to clear an exception.
+3. Rehearse upgrades on a restored copy. Compare frozen estimates, historical approvals, exceptions, production quantities and current totals before and after using Apps → Upgrade. Uninstalling can delete the analytical ledger including approvals, evidence and rates. Reinstalling cannot recover the deleted history or recapture earlier confirmations.
+
+## Support checklist
+
+| Symptom | What to check |
+| --- | --- |
+| Missing plan or rates | Check the company, active profile and approved window at planned start before confirming a new test order. An incomplete original stays incomplete. |
+| Missing labour | Check completed Supplemental Labour intervals, operator spelling, overlap and void status. Machine time alone cannot establish attendance. |
+| Estimated materials | Inspect the posted component move, signed value, quantity and currency. Check the batch reference permission. Current prices remain estimates. |
+| Estimate stays unchanged | The confirmation evidence is frozen. Use a new order in a test database to see a changed plan. |
+| Unit cost unavailable | Verify net posted output, all members, open timers, WIP and unresolved sources. Never divide the incurred subtotal by partial output. |
+| Backorder needs consolidation | Open the original batch, verify its production group and reconcile each member before approval. |
+| Approval unavailable | Check manager rights, submission state, blocking exceptions and documented acknowledgments. Correct unsupported data at its source. |
+| Stale calculation | Check source changes and policies, reject a pending review with a reason, then recalculate and resubmit. |
+| Approved figures locked | Preserve the signed decision. A manager can use Create Cost Revision on the effective approval, document why and review the new calculation separately. |
+| Dashboard differs | Check production period, company, quality and effective approval. Working records appear in queues. |
+| Stock valuation unchanged | Analytical charges have no inventory or journal posting step. |
+| Company totals separate | Select the active company and its reporting currency. Avoid summing unrelated export scopes. |
+| Access denied | Confirm both financial role and Manufacturing access, enabled companies and source permissions. |
+
+To reproduce safely, use an isolated test database with outgoing mail and integrations disabled. Create a test product, component, work center and approved rate. Confirm one order, record times and consumption, complete it and compare Cost Sources with the posted records. Send Golok Technology the version, role, steps and redacted expected and observed amounts at patelyash.gokul@gmail.com. Exclude passwords, database copies and personal records.
