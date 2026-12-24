@@ -114,6 +114,7 @@ class Calculation:
             )
             if stop > self.now:
                 self.gap(row, "Future productivity interval")
+                row["blocked"] = True
                 evidence["issue"] = "Future interval excluded"
                 continue
             if not start or stop < start or t.workcenter_id != wo.workcenter_id:
@@ -201,7 +202,7 @@ class Calculation:
         if not profile or wo.workcenter_id.company_id != self.roll.company_id:
             self.gap(row, "Missing company profile")
         elif blocked:
-            row["notes"] = "Unresolved overlap excluded from conversion"
+            row["notes"] = "Unresolved timer evidence excluded from conversion"
         elif profile.method == "native":
             if not wo.time_ids or row["rate"] <= 0:
                 self.gap(row, "Missing native time or hourly cost")

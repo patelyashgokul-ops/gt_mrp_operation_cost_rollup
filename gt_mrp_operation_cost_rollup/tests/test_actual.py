@@ -128,10 +128,23 @@ class TestActual(CostCase):
         self.timer(mo.workorder_ids, datetime(2099, 1, 1))
         roll.action_calculate_actual()
         self.assertIn("Future productivity", roll.warnings)
+        self.assertEqual(roll.actual_conversion, 0)
         self.assertFalse(roll.has_unit)
         self.assertFalse(roll.reconciled)
         with self.assertRaises(ValidationError):
             roll.action_submit()
+
+    def test_cancelled_incurred_cost(self):
+        self.bom.operation_ids[1:].unlink()
+        mo, roll = self.start()
+        self.timer(mo.workorder_ids, minutes=30)
+        roll.action_calculate_actual()
+        self.assertEqual(roll.known_cost, 40)
+        mo.action_cancel()
+        roll.action_calculate_actual()
+        self.assertEqual(roll.known_cost, 40)
+        self.assertFalse(roll.has_unit)
+        self.assertIn("Cancelled", roll.warnings)
 
     def test_people(self):
         self.rate(machine=40, fixed=0, overhead=10).action_approve()
