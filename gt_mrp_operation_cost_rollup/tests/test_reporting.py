@@ -52,6 +52,54 @@ class TestReporting(CostCase):
         self.assertEqual(ratio(100 + 1080, 10 + 90), 11.8)
         self.assertIsNone(ratio(1180, 0))
 
+    def test_internal_user(self):
+        user = new_test_user(self.env, login="gt167_internal", groups="base.group_user")
+        mo = self.order()
+        mo.action_confirm()
+        record = self.roll(mo).with_user(user)
+        for action in (
+            lambda: record.search_read([], ["amount"]),
+            lambda: record._read_group([], [], ["known_cost:sum"]),
+            lambda: record.cost_overview({}),
+            lambda: record.with_context(approved=True).action_calculate_actual(),
+            record.action_history,
+        ):
+            with self.assertRaises(AccessError):
+                action()
+
+    def test_release_example(self):
+        if "value" not in self.env["stock.move"]._fields:
+            self.skipTest("Optional valuation absent")
+        self.limits(planned_batch=40, percent=True, percent_warning=5, percent_critical=10)
+        self.profiles[1].active = False
+        self.profiles.flush_recordset(["active"])
+        profile = self.profiles.create(dict(name="Machining", method="detail",
+                                            workcenter_id=self.centers[1].id))
+        self.rate(profile_id=profile.id, labour=0, fixed=0).action_approve()
+        self.rate(fixed=0).action_approve()
+        self.bom.operation_ids[1].time_cycle_manual = 120
+        mo, r = self.start(batch_fee=40)
+        self.finish(mo)
+        for wo, minutes in zip(mo.workorder_ids, (60, 180, 60)):
+            self.timer(wo, minutes=minutes)
+        for name in ("A", "B"):
+            self.person(wo, name)
+        r.action_calculate_actual()
+        self.assertEqual((r.amount, r.unit_cost, r.known_cost, r.actual_unit), (840, 8.4, 900, 9))
+        self.assertEqual(r.actual_operation_ids.mapped("conversion"), [80, 180, 100])
+        self.assertEqual((r.actual_batch, r.actual_material, r.percentage), (40, 500, "7.142857%"))
+        self.assertEqual(r.exception_ids.severity, "warning")
+        r.action_submit()
+        self.decide(r, "acknowledge", issue=r.exception_ids)
+        self.decide(r)
+        self.assertEqual(self.overview()["financial"]["ids"], r.ids)
+        self.analyst.write({"group_ids": [Command.link(self.env.ref("base.group_allow_export").id)]})
+        exported = r.export_data(["amount", "known_cost", "variance", "actual_unit"])
+        self.assertEqual(list(map(float, exported["datas"][0])), [840, 900, 60, 9])
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.env.company.currency_id = self.env.ref("base.EUR")
+            self.decide(r, "revise")
+
     def test_access(self):
         with self.assertRaises(AccessError):
             self.env["gt.mrp.cost.rollup"].with_user(self.operator).cost_overview({})

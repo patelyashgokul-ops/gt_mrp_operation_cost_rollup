@@ -119,6 +119,20 @@ class TestActual(CostCase):
             400 + sum(r.actual_operation_ids.mapped("direct")),
         )
 
+    def test_future_timer_and_blank_policy(self):
+        self.bom.operation_ids[1:].unlink()
+        mo, roll = self.start()
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.policy(roll, reason="   ")
+        self.finish(mo)
+        self.timer(mo.workorder_ids, datetime(2099, 1, 1))
+        roll.action_calculate_actual()
+        self.assertIn("Future productivity", roll.warnings)
+        self.assertFalse(roll.has_unit)
+        self.assertFalse(roll.reconciled)
+        with self.assertRaises(ValidationError):
+            roll.action_submit()
+
     def test_people(self):
         self.rate(machine=40, fixed=0, overhead=10).action_approve()
         mo, r = self.start()

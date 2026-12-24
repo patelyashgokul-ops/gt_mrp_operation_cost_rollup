@@ -235,26 +235,29 @@ class Review(models.Model):
 
     def _lock_sources(self, chain):
         """Use the same source lock order for calculation and final review."""
-        if chain:
-            moves = chain.all_move_raw_ids | chain.all_move_ids
-            moves |= moves.returned_move_ids
+        moves = chain.all_move_raw_ids | chain.all_move_ids
+        moves |= moves.returned_move_ids
+        for records in (
+            chain.production_group_id,
+            chain,
+            chain.workorder_ids,
+            chain.workorder_ids.time_ids,
+            moves,
+            moves.move_line_ids,
+        ):
+            records.sudo().lock_for_update()
+        return moves
+
+    def _check_snapshot(self, chain, lock=False):
+        if lock:
+            moves = self._lock_sources(chain)
             for records in (
-                chain.production_group_id,
-                chain,
-                chain.workorder_ids,
-                chain.workorder_ids.time_ids,
-                moves,
-                moves.move_line_ids,
                 chain.workorder_ids.workcenter_id,
                 moves.product_id,
                 moves.product_id.product_tmpl_id,
                 self.company_id.gt_cost_threshold_ids,
             ):
-                records.sudo().sorted("id").lock_for_update()
-
-    def _check_snapshot(self, chain, lock=False):
-        if lock:
-            self._lock_sources(chain)
+                records.sudo().lock_for_update()
         engine = Calculation(self, chain)
         values = engine.run()
         if lock:
