@@ -4,6 +4,7 @@ from collections import defaultdict
 from datetime import timedelta
 from math import isfinite
 
+from odoo import fields
 from odoo.exceptions import ValidationError
 
 
@@ -11,7 +12,7 @@ class Calculation:
     def __init__(self, roll, chain):
         self.roll, self.chain = roll, chain
         env = roll.env
-        self.now = env.cr.now().replace(microsecond=0)
+        self.now = fields.Datetime.now()
         self.money = roll.currency_id.round
         self.policy = env["gt.mrp.cost.policy"].search(
             [("rollup_id", "=", (roll.parent_id or roll).id)], limit=1
@@ -22,6 +23,7 @@ class Calculation:
             chain.sudo().workorder_ids.time_ids,
             chain.sudo().all_move_raw_ids,
             chain.sudo().all_move_ids,
+            (chain.sudo().all_move_raw_ids | chain.sudo().all_move_ids).returned_move_ids,
         ):
             records.with_env(env).check_access("read")
         self.rows = []
@@ -110,6 +112,10 @@ class Calculation:
                     "user": t.user_id.id,
                 },
             )
+            if stop > self.now:
+                self.gap(row, "Future productivity interval")
+                evidence["issue"] = "Future interval excluded"
+                continue
             if not start or stop < start or t.workcenter_id != wo.workcenter_id:
                 self.gap(row, "Invalid timer or work center", True)
                 continue

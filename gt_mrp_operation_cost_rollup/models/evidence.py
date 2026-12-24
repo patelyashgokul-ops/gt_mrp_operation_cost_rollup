@@ -28,6 +28,8 @@ class Policy(models.Model):
         records = super().create(vals_list)
         for rec in records:
             rec.rollup_id.check_access("read")
+            if not rec.reason or not rec.reason.strip():
+                raise ValidationError("Document the batch costing instructions.")
             if rec.rollup_id.parent_id:
                 raise ValidationError("Set batch instructions on the original rollup.")
             if (

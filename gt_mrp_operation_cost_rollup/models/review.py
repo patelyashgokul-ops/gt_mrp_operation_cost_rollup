@@ -233,8 +233,9 @@ class Review(models.Model):
             raise ValidationError("Production group changed.")
         return chain
 
-    def _check_snapshot(self, chain, lock=False):
-        if lock:
+    def _lock_sources(self, chain):
+        """Use the same source lock order for calculation and final review."""
+        if chain:
             moves = chain.all_move_raw_ids | chain.all_move_ids
             moves |= moves.returned_move_ids
             for records in (
@@ -249,7 +250,11 @@ class Review(models.Model):
                 moves.product_id.product_tmpl_id,
                 self.company_id.gt_cost_threshold_ids,
             ):
-                records.sudo().lock_for_update()
+                records.sudo().sorted("id").lock_for_update()
+
+    def _check_snapshot(self, chain, lock=False):
+        if lock:
+            self._lock_sources(chain)
         engine = Calculation(self, chain)
         values = engine.run()
         if lock:
@@ -514,6 +519,8 @@ class Review(models.Model):
         self._event("Effective snapshot changed", reason, prior=self.previous_id.id)
 
     def _revision(self, reason):
+        if self.currency_id != self.company_id.currency_id:
+            raise ValidationError("Cannot revise a baseline in a different company currency.")
         if not self.effective or self.search_count([("previous_id", "=", self.id)]):
             raise ValidationError("Use the latest revision.")
         root = self.parent_id or self

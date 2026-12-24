@@ -195,6 +195,7 @@ class Actual(models.Model):
                     "Reject pending reviews or create a revision after approval."
                 )
             chain = roll._chain()
+            roll._lock_sources(chain)
             engine = Calculation(roll, chain)
             values = engine.run()
             assessment, fingerprint = roll._analyse(engine, values)
