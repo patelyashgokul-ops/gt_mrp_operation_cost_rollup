@@ -96,9 +96,6 @@ class TestReporting(CostCase):
         self.analyst.write({"group_ids": [Command.link(self.env.ref("base.group_allow_export").id)]})
         exported = r.export_data(["amount", "known_cost", "variance", "actual_unit"])
         self.assertEqual(list(map(float, exported["datas"][0])), [840, 900, 60, 9])
-        with self.assertRaises(ValidationError), self.env.cr.savepoint():
-            self.env.company.currency_id = self.env.ref("base.EUR")
-            self.decide(r, "revise")
 
     def test_access(self):
         with self.assertRaises(AccessError):
@@ -250,6 +247,9 @@ class TestReporting(CostCase):
         remote.action_submit()
         remote._decide("approve", "Verified remote operation")
         self.assertEqual(remote.known_cost, 1200)
+        with self.assertRaisesRegex(ValidationError, "different company currency"), self.env.cr.savepoint():
+            self.other.currency_id = self.env.ref("base.USD")
+            remote._decide("revise", "Currency change")
         user_b = new_test_user(
             self.env,
             login="gt167_remote_analyst",
